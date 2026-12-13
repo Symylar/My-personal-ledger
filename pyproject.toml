@@ -7,7 +7,7 @@ name = "personal-ledger"
 version = "0.1.0"
 description = "A small personal finance tracker on a double-entry ledger"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["flask>=3"]
 
 [project.scripts]
 ledger = "ledger.cli:main"
@@ -19,7 +19,7 @@ dev = ["pytest>=8", "hypothesis>=6"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-ledger = ["schema.sql"]
+ledger = ["schema.sql", "web/templates/*.html", "web/static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

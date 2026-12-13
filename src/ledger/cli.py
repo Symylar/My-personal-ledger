@@ -13,13 +13,12 @@ from pathlib import Path
 
 from ledger import entries, reports
 from ledger.accounts import ACCOUNT_TYPES, create_account, get_account_by_name, list_accounts
-from ledger.db import connect, init_schema
+from ledger.db import DEFAULT_DB, connect, init_schema
 from ledger.entries import ENTRY_STATUSES, Line
 from ledger.errors import LedgerError
 from ledger.money import format_amount, parse_amount
 from ledger.seed import seed_chart_of_accounts
 
-DEFAULT_DB = "ledger.sqlite3"
 
 
 class CliError(LedgerError):

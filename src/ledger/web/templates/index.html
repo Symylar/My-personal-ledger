@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+  <h1>Dashboard</h1>
+  <p class="muted">The ledger is connected. More pages arrive in the next slices.</p>
+  <dl class="stats">
+    <div class="card"><dt>Accounts</dt><dd>{{ account_count }}</dd></div>
+    <div class="card"><dt>Entries</dt><dd>{{ entry_count }}</dd></div>
+    <div class="card"><dt>Drafts waiting</dt><dd>{{ draft_count }}</dd></div>
+  </dl>
+{% endblock %}

@@ -6,3 +6,4 @@ instance/
 *.sqlite3
 *.egg-info/
 .hypothesis/
+*.secret_key

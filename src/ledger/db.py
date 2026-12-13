@@ -5,6 +5,9 @@ from contextlib import contextmanager
 from importlib import resources
 from typing import Iterator
 
+# Shared by the CLI and the web UI, so both use the same ledger by default.
+DEFAULT_DB = "ledger.sqlite3"
+
 
 def connect(path: str = ":memory:") -> sqlite3.Connection:
     """Open a connection with the settings the ledger relies on.

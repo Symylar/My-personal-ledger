@@ -8,7 +8,7 @@ Python, SQLite and pytest, with a command-line tool and a simple local web UI on
 | Back-end design (§2–§4) | **Approved** 2026-12-13, with changes: CLI required, reversal dated the day it's made, starter chart of accounts |
 | CLI (§5) | **Approved** as a required slice |
 | Web UI (§6) | Design approved, including Flask-WTF for CSRF (2026-12-13). Not started |
-| Implementation | Slices 0–10 done on branch `backend` (back end + CLI, 250 tests). Slices 2–10 were built in an autonomous session; their decisions are in §7 for review |
+| Implementation | Back end + CLI + property tests (slices 0–11) on `main`. Web UI slice 12 done on branch `web-ui`. 261 tests |
 
 ---
 
@@ -177,7 +177,7 @@ Each slice is one small commit and leaves the test suite green. **I stop after e
 | 8 | Reports ✅ | `account_balance`, `trial_balance`, `account_type_frozen` | drafts excluded; normal-side signs correct per type; trial balance debits = credits; assets = liabilities + equity + (income − expenses); `as_of` cut-off |
 | 9 | Report queries for the interfaces ✅ | §6.7 functions | as listed in §6.7 |
 | 10 | **CLI (required)** ✅ | `cli.py`, §5 | see §5.3 |
-| 11 | Property test (approved 2026-12-13) | Hypothesis (dev dependency only) | random balanced entries plus reversals always keep the trial balance balanced |
+| 11 ✅ | Property test (approved 2026-12-13) | Hypothesis (dev dependency only) | random balanced entries plus reversals always keep the trial balance balanced |
 
 Every rule in slices 4–6 is tested twice: through the Python API **and** through raw SQL.
 
@@ -345,7 +345,7 @@ Tests: `update_draft` refuses posted entries (in Python and through the trigger)
 
 | # | Slice | Tests |
 |---|---|---|
-| 12 | App factory, per-request DB, config, base layout, `init-db` command | app starts; every GET page returns 200; connection closed on teardown |
+| 12 ✅ | App factory, per-request DB, config, base layout, `init-db` command | app starts; every GET page returns 200; connection closed on teardown |
 | 13 | Error handlers and CSRF | 404/409/400 mapping; CSRF rejection |
 | 14 | Accounts routes | create; invalid type and duplicate name return 400 with the message |
 | 15 | Entry form: `parse_entry_form`, new, save draft, save & post | form unit tests; unbalanced post returns 400 and saves nothing |
@@ -410,3 +410,8 @@ The user asked me (2026-12-13) to make build decisions on my own for a 30-minute
 - **Next up:** slice 11 (optional property test) and the web UI, slices 12–18. CSRF is decided (Flask-WTF). I'll stop again before starting either.
 - **Try it:** `.venv\Scripts\ledger init --seed`, then `ledger entry add --desc "Groceries" --debit Groceries 54.20 --credit Checking 54.20`, `ledger journal`, `ledger trial-balance`. Run the tests with `.venv\Scripts\python -m pytest`.
 | D37 | 11 | The property test builds 150 random ledgers per run (up to 12 entries each). Entries are posted, saved as drafts, or posted and then reversed. Every ledger must keep: trial balance balanced; assets = liabilities + equity + income − expenses; each balance equal to the sum of posted, unreversed entries only. A second property checks the amount text round trip for any integer up to ±10¹⁵. | Finds edge cases hand-written examples miss, at a cost of about 1 second. | Hand-written examples only |
+| D38 | 12 | **The web UI and the CLI use the same ledger file by default**: `$LEDGER_DB`, or else `ledger.sqlite3` in the current folder (`DEFAULT_DB` now lives in `ledger.db`). This replaces `instance/ledger.sqlite3` from §6.3. | Entries added in the terminal show up in the browser and the other way round. Two different defaults would have meant two separate ledgers by accident. | Keep `instance/ledger.sqlite3` |
+| D39 | 12 | The web secret key is stored **next to the ledger file** (`ledger.sqlite3` → `ledger.secret_key`), created on first run, and git-ignored (`*.secret_key`). This replaces `instance/secret_key`. | Flask's instance folder lands somewhere surprising for an installed `src/` package. Keeping the key beside the ledger is predictable. | Flask instance folder |
+| D40 | 12 | If the ledger file doesn't exist, every page shows **"No ledger yet"** with the two commands that create one (HTTP 503). Browsing never creates the file. | Same reason as D29: a wrong path shouldn't silently start an empty ledger. | Create the file automatically |
+| D41 | 12 | `python -m ledger.web` serves on `127.0.0.1:5000` with debug off. `flask --app ledger.web run` also works. Flask is now a runtime dependency. | One short command; local only, as designed. | Console script `ledger-web` |
+| D42 | 12 | Until slice 17, the home page shows simple counts (accounts, entries, drafts waiting). Nav links appear only as their pages are built, so there are no dead links in between. | Something real to look at from the first web slice. | A placeholder page |

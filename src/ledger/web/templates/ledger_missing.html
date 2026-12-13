@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}No ledger yet{% endblock %}
+{% block content %}
+  <h1>No ledger yet</h1>
+  <p>There is no ledger file at <code>{{ path }}</code>.</p>
+  <p>Create one, then reload this page:</p>
+  <pre>flask --app ledger.web init-db --seed</pre>
+  <p class="muted">or, with the command-line tool: <code>ledger init --seed</code></p>
+{% endblock %}

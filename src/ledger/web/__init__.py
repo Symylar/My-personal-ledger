@@ -1,0 +1,61 @@
+"""Local web UI for the ledger (Flask, server-rendered).
+
+Routes stay thin: read the request, call one library function, render.
+The web layer never writes SQL, so every ledger rule applies here too.
+"""
+
+import os
+import secrets
+from pathlib import Path
+
+import click
+from flask import Flask
+
+from ledger.db import DEFAULT_DB
+from ledger.web import db as web_db
+from ledger.web.filters import register_filters
+
+
+def _secret_key_for(database: str) -> str:
+    """Load the secret key kept next to the ledger file, creating it on first run."""
+    key_file = Path(database).with_suffix(".secret_key")
+    if key_file.exists():
+        return key_file.read_text(encoding="utf-8").strip()
+    key = secrets.token_hex(32)
+    key_file.write_text(key, encoding="utf-8")
+    return key
+
+
+def create_app(config: dict | None = None) -> Flask:
+    app = Flask(__name__)
+    app.config["DATABASE"] = os.environ.get("LEDGER_DB", DEFAULT_DB)
+    if config:
+        app.config.update(config)
+    app.config["DATABASE"] = str(Path(app.config["DATABASE"]).resolve())
+    if not app.config.get("SECRET_KEY"):
+        app.config["SECRET_KEY"] = _secret_key_for(app.config["DATABASE"])
+
+    web_db.init_app(app)
+    register_filters(app)
+
+    from ledger.web.routes import dashboard
+
+    app.register_blueprint(dashboard.bp)
+
+    @app.cli.command("init-db")
+    @click.option("--seed", is_flag=True, help="Add the starter chart of accounts.")
+    def init_db_command(seed: bool) -> None:
+        """Create the ledger file (safe to run again)."""
+        from ledger.db import connect, init_schema
+        from ledger.seed import seed_chart_of_accounts
+
+        conn = connect(app.config["DATABASE"])
+        try:
+            init_schema(conn)
+            click.echo(f"Ledger ready at {app.config['DATABASE']}")
+            if seed:
+                click.echo(f"Added {seed_chart_of_accounts(conn)} starter accounts")
+        finally:
+            conn.close()
+
+    return app
