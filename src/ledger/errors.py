@@ -31,3 +31,18 @@ class EntryNotFoundError(LedgerError):
 
 class PostedEntryImmutableError(LedgerError):
     """Posted entries can never be edited, re-posted or deleted."""
+
+
+class UnbalancedEntryError(InvalidEntryError):
+    """Total debits and total credits differ, so the entry cannot be posted."""
+
+    def __init__(self, debits: int, credits: int):
+        from ledger.money import format_amount  # local import: money imports errors
+
+        self.debits = debits
+        self.credits = credits
+        super().__init__(
+            f"debits {format_amount(debits, thousands=True)} ≠ "
+            f"credits {format_amount(credits, thousands=True)} "
+            f"(difference {format_amount(abs(debits - credits), thousands=True)})"
+        )

@@ -31,3 +31,23 @@ CREATE TABLE IF NOT EXISTS journal_lines (
 
 CREATE INDEX IF NOT EXISTS ix_lines_entry   ON journal_lines(entry_id);
 CREATE INDEX IF NOT EXISTS ix_lines_account ON journal_lines(account_id);
+
+-- Every entry starts life as a draft, so the post guard below always runs.
+CREATE TRIGGER IF NOT EXISTS entry_insert_as_draft
+BEFORE INSERT ON journal_entries
+WHEN NEW.status <> 'draft' OR NEW.posted_at IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'entries must be created as drafts');
+END;
+
+-- Posting (draft -> posted) needs at least two lines and equal debits and credits.
+CREATE TRIGGER IF NOT EXISTS entry_post_guard
+BEFORE UPDATE OF status ON journal_entries
+WHEN NEW.status = 'posted' AND OLD.status = 'draft'
+BEGIN
+    SELECT RAISE(ABORT, 'an entry needs at least two lines to be posted')
+    WHERE (SELECT COUNT(*) FROM journal_lines WHERE entry_id = NEW.id) < 2;
+    SELECT RAISE(ABORT, 'total debits must equal total credits to post')
+    WHERE (SELECT COALESCE(SUM(debit), 0) - COALESCE(SUM(credit), 0)
+           FROM journal_lines WHERE entry_id = NEW.id) <> 0;
+END;

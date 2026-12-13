@@ -16,6 +16,7 @@ from ledger.errors import (
     EntryNotFoundError,
     InvalidEntryError,
     PostedEntryImmutableError,
+    UnbalancedEntryError,
 )
 from ledger.money import is_int_amount, require_int_amount
 
@@ -91,6 +92,20 @@ def _check_lines(lines: Iterable[Line]) -> tuple[Line, ...]:
         if not isinstance(line, Line):
             raise InvalidEntryError(f"expected Line objects, got {type(line).__name__}")
     return lines
+
+
+def validate_lines(lines: Iterable[Line]) -> None:
+    """Check lines are postable: at least two, and total debits equal total credits.
+
+    Pure: no database access. Each Line already guarantees one positive integer side.
+    """
+    lines = _check_lines(lines)
+    if len(lines) < 2:
+        raise InvalidEntryError(f"an entry needs at least two lines to be posted, got {len(lines)}")
+    debits = sum(line.debit for line in lines)
+    credits = sum(line.credit for line in lines)
+    if debits != credits:
+        raise UnbalancedEntryError(debits, credits)
 
 
 def _check_accounts_exist(conn: sqlite3.Connection, lines: Sequence[Line]) -> None:
@@ -179,3 +194,32 @@ def get_entry(conn: sqlite3.Connection, entry_id: int) -> Entry:
         reversed_by_entry_id=row["reversed_by_entry_id"],
         lines=lines,
     )
+
+
+def post_entry(conn: sqlite3.Connection, entry_id: int) -> None:
+    """Post a draft. After this the entry can never change."""
+    with transaction(conn):
+        entry = get_entry(conn, entry_id)
+        if entry.is_posted:
+            raise PostedEntryImmutableError(f"entry #{entry_id} is already posted")
+        validate_lines(entry.lines)
+        conn.execute(
+            "UPDATE journal_entries SET status = 'posted', "
+            "posted_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?",
+            (entry_id,),
+        )
+
+
+def record_entry(
+    conn: sqlite3.Connection,
+    entry_date: date | str,
+    description: str,
+    lines: Iterable[Line],
+) -> int:
+    """Create and post an entry in one step (all or nothing). Returns its id."""
+    lines = _check_lines(lines)
+    validate_lines(lines)
+    with transaction(conn):
+        entry_id = create_draft(conn, entry_date, description, lines)
+        post_entry(conn, entry_id)
+    return entry_id
