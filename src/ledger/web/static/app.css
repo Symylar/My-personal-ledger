@@ -32,7 +32,7 @@ pre { background: var(--surface); border: 1px solid var(--line); border-radius: 
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 20px; }
 .panel h2 { margin: 0; padding: 16px 20px 0; font-size: 18px; }
 .form-panel { padding-bottom: 16px; }
-.form-panel form, .form-panel .field-error { padding: 12px 20px 0; margin: 0; }
+.form-panel form, .form-panel .inline-form, .form-panel .field-error { padding: 12px 20px 0; margin: 0; }
 .empty { padding: 20px; margin: 0; color: var(--muted); }
 .table-scroll { overflow-x: auto; }
 .t { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 0; overflow: clip; }

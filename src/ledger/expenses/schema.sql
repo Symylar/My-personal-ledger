@@ -62,6 +62,31 @@ BEGIN
     SELECT RAISE(ABORT, 'the default paid-from account must be an asset or liability account');
 END;
 
+-- The default "received into" account for income (§10.4): an asset account.
+-- Its own one-row table, so no existing table has to be altered.
+CREATE TABLE IF NOT EXISTS income_settings (
+    id                        INTEGER PRIMARY KEY CHECK (id = 1),
+    default_received_into_id  INTEGER REFERENCES accounts(id) ON DELETE SET NULL
+);
+
+INSERT OR IGNORE INTO income_settings (id) VALUES (1);
+
+CREATE TRIGGER IF NOT EXISTS received_into_insert_type
+BEFORE INSERT ON income_settings
+WHEN NEW.default_received_into_id IS NOT NULL
+ AND coalesce((SELECT type FROM accounts WHERE id = NEW.default_received_into_id), '') <> 'asset'
+BEGIN
+    SELECT RAISE(ABORT, 'the default received-into account must be an asset account');
+END;
+
+CREATE TRIGGER IF NOT EXISTS received_into_update_type
+BEFORE UPDATE OF default_received_into_id ON income_settings
+WHEN NEW.default_received_into_id IS NOT NULL
+ AND coalesce((SELECT type FROM accounts WHERE id = NEW.default_received_into_id), '') <> 'asset'
+BEGIN
+    SELECT RAISE(ABORT, 'the default received-into account must be an asset account');
+END;
+
 -- An account used by a rule or a setting can't change to a type that breaks them.
 -- Recreated each time so that existing ledgers get the current version.
 DROP TRIGGER IF EXISTS expense_links_freeze_account_type;
@@ -76,4 +101,7 @@ BEGIN
     SELECT RAISE(ABORT, 'account is the default paid-from account, so it must stay an asset or liability')
     WHERE NEW.type NOT IN ('asset', 'liability')
       AND EXISTS (SELECT 1 FROM expense_settings WHERE default_paid_from_id = OLD.id);
+    SELECT RAISE(ABORT, 'account is the default received-into account, so it must stay an asset')
+    WHERE NEW.type <> 'asset'
+      AND EXISTS (SELECT 1 FROM income_settings WHERE default_received_into_id = OLD.id);
 END;

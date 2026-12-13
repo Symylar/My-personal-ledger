@@ -62,7 +62,7 @@ def create_app(config: dict | None = None) -> Flask:
         from ledger.db import connect, init_schema
         from ledger.expenses import init_expense_schema
         from ledger.expenses.rules import seed_keyword_rules
-        from ledger.expenses.settings import seed_default_paid_from
+        from ledger.expenses.settings import seed_default_paid_from, seed_default_received_into
         from ledger.expenses.starter import seed_tracker_accounts
         from ledger.seed import seed_chart_of_accounts
 
@@ -79,6 +79,8 @@ def create_app(config: dict | None = None) -> Flask:
                 click.echo(f"Added {seed_keyword_rules(conn)} starter keyword rules")
                 if seed_default_paid_from(conn):
                     click.echo("Quick add pays from Checking by default")
+                if seed_default_received_into(conn):
+                    click.echo("Quick add receives income into Checking by default")
         finally:
             conn.close()
 

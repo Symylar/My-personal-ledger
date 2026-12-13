@@ -17,7 +17,7 @@ from ledger.db import DEFAULT_DB, connect, init_schema
 from ledger.entries import ENTRY_STATUSES, Line
 from ledger.expenses import init_expense_schema
 from ledger.expenses.rules import seed_keyword_rules
-from ledger.expenses.settings import seed_default_paid_from
+from ledger.expenses.settings import seed_default_paid_from, seed_default_received_into
 from ledger.expenses.starter import seed_tracker_accounts
 from ledger.errors import LedgerError
 from ledger.inr import format_inr, parse_inr_amount
@@ -66,6 +66,8 @@ def cmd_init(conn, args, out):
         print(f"Added {seed_keyword_rules(conn)} starter keyword rules", file=out)
         if seed_default_paid_from(conn):
             print("Quick add pays from Checking by default", file=out)
+        if seed_default_received_into(conn):
+            print("Quick add receives income into Checking by default", file=out)
 
 
 def cmd_accounts_list(conn, args, out):

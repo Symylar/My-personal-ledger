@@ -65,6 +65,7 @@ def test_init_db_command(tmp_path):
     assert result.exit_code == 0
     assert "Ledger ready" in result.output and "Added 20 starter accounts" in result.output
     assert "Added tracker accounts: Gifts Received, Gift Card" in result.output
+    assert "receives income into Checking" in result.output
     again = runner.invoke(args=["init-db", "--seed"])
     assert again.exit_code == 0 and "Added 0 starter accounts" in again.output
     assert "tracker accounts" not in again.output

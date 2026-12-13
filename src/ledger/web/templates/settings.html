@@ -3,25 +3,47 @@
 {% block content %}
   <div class="page-head"><h1>Settings</h1></div>
 
-  <section class="panel form-panel" aria-labelledby="paid-from-heading">
-    <h2 id="paid-from-heading">Default “paid from” account</h2>
-    <p class="panel-text muted">Quick add takes money from this account unless you say otherwise.
-      Words in the sentence win: “cash” uses Cash, “card” uses Credit Card, “upi” or “bank” uses Checking.</p>
-    <form method="post" action="{{ url_for('settings.save') }}" class="inline-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label for="default_paid_from">Paid from</label>
-      <select id="default_paid_from" name="default_paid_from"
-              {% if error %}aria-invalid="true" aria-describedby="settings-error"{% endif %}>
-        <option value="" {% if not selected %}selected{% endif %}>No default (ask each time)</option>
-        {% for a in accounts %}
-        <option value="{{ a.id }}" {% if selected == a.id|string %}selected{% endif %}>{{ a.name }} ({{ a.type }})</option>
-        {% endfor %}
-      </select>
-      <button type="submit" class="btn">Save</button>
-    </form>
-    {% if error %}<p class="field-error" id="settings-error" role="alert">{{ error }}</p>{% endif %}
-    <p class="panel-text small muted">Currently: <strong>{{ current_name or "no default" }}</strong>.</p>
-  </section>
+  <form method="post" action="{{ url_for('settings.save') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <section class="panel form-panel" aria-labelledby="paid-from-heading">
+      <h2 id="paid-from-heading">Default “paid from” account</h2>
+      <p class="panel-text muted">Quick add takes money for <strong>expenses</strong> from this account unless you say otherwise.
+        Words in the sentence win: “cash” uses Cash, “card” uses Credit Card, “gift card” uses Gift Card, “upi” or “bank” uses Checking.</p>
+      <div class="inline-form">
+        <label for="default_paid_from">Paid from</label>
+        <select id="default_paid_from" name="default_paid_from"
+                {% if errors.default_paid_from %}aria-invalid="true" aria-describedby="paid-from-error"{% endif %}>
+          <option value="" {% if not selected.default_paid_from %}selected{% endif %}>No default (ask each time)</option>
+          {% for a in paid_from_choices %}
+          <option value="{{ a.id }}" {% if selected.default_paid_from == a.id|string %}selected{% endif %}>{{ a.name }} ({{ a.type }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if errors.default_paid_from %}<p class="field-error" id="paid-from-error" role="alert">{{ errors.default_paid_from }}</p>{% endif %}
+      <p class="panel-text small muted">Currently: <strong>{{ current.default_paid_from or "no default" }}</strong>.</p>
+    </section>
+
+    <section class="panel form-panel" aria-labelledby="received-into-heading">
+      <h2 id="received-into-heading">Default “received into” account</h2>
+      <p class="panel-text muted">Quick add puts <strong>income</strong> (salary, gifts, interest) into this asset account unless you say otherwise.
+        Words in the sentence win: “cash” uses Cash, “savings” uses Savings, “gift card” uses Gift Card, “upi” or “bank” uses Checking.</p>
+      <div class="inline-form">
+        <label for="default_received_into">Received into</label>
+        <select id="default_received_into" name="default_received_into"
+                {% if errors.default_received_into %}aria-invalid="true" aria-describedby="received-into-error"{% endif %}>
+          <option value="" {% if not selected.default_received_into %}selected{% endif %}>No default (ask each time)</option>
+          {% for a in received_into_choices %}
+          <option value="{{ a.id }}" {% if selected.default_received_into == a.id|string %}selected{% endif %}>{{ a.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if errors.default_received_into %}<p class="field-error" id="received-into-error" role="alert">{{ errors.default_received_into }}</p>{% endif %}
+      <p class="panel-text small muted">Currently: <strong>{{ current.default_received_into or "no default" }}</strong>.</p>
+    </section>
+
+    <div class="form-actions"><button type="submit" class="btn">Save settings</button></div>
+  </form>
 
   <p class="muted small">Categories come from <a href="{{ url_for('rules.index') }}">keyword rules</a>.</p>
 {% endblock %}

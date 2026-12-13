@@ -334,3 +334,15 @@ def test_init_seed_sets_default_paid_from(run, db):
     checking = conn.execute("SELECT id FROM accounts WHERE name = 'Checking'").fetchone()[0]
     assert get_default_paid_from(conn) == checking
     conn.close()
+
+
+def test_init_seed_sets_default_received_into(run, db):
+    from ledger.expenses.settings import get_default_received_into
+
+    out = run("init", "--seed")[1]
+    assert "receives income into Checking" in out
+    conn = connect(db)
+    checking = conn.execute("SELECT id FROM accounts WHERE name = 'Checking'").fetchone()[0]
+    assert get_default_received_into(conn) == checking
+    conn.close()
+    assert "receives income" not in run("init", "--seed")[1]  # only the first time
