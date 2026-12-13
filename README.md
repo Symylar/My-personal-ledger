@@ -1,6 +1,6 @@
 # Personal Ledger
 
-A small personal finance tracker built on a double-entry ledger, where every transaction is recorded as equal debits and credits across your accounts. It's a Python library on SQLite, with a `ledger` command-line tool and a local web app on top, all sharing one ledger file on your computer.
+A small personal finance tracker built on a double-entry ledger, where every transaction is recorded as equal debits and credits across your accounts. It's a Python library on SQLite, with a `ledger` command-line tool and a local web app on top, all sharing one ledger file on your computer. The web app is also a quick expense tracker in rupees: type "uber 230 cash" and it's posted.
 
 ## The accounting rules it enforces
 
@@ -27,6 +27,18 @@ Two rules are Python-only on purpose:
 
 The design document has the full schema and trigger list: [DESIGN.md §2](DESIGN.md#2-database-schema).
 
+### The expense tracker adds no new accounting rules
+
+The expense tracker is built **on top of** the ledger, and the ledger's core files are unchanged. Every quick-add expense is an ordinary entry posted through `record_entry`: it debits an expense account and credits the account it was paid from. So it's balanced, immutable once posted, and corrected only by `reverse_entry`. The tracker's own rules follow the same "Python first, database as backstop" pattern:
+
+| Rule | Python | Database | Where |
+|---|:---:|:---:|---|
+| A keyword rule points at an **expense** account | ✓ | ✓ | `expenses.rules.add_rule`; triggers `keyword_rule_*_expense_only` |
+| Keywords are unique, ignoring case, spacing and punctuation | ✓ | ✓ | `canonical_keyword`; `UNIQUE COLLATE NOCASE` plus a canonical-form `CHECK` |
+| The default "paid from" account is an **asset or liability** | ✓ | ✓ | `expenses.settings.set_default_paid_from`; triggers `paid_from_*_type` |
+| An account used by a rule or the setting keeps a compatible type | | ✓ | trigger `expense_links_freeze_account_type` |
+| Quick add needs exactly one amount above zero, and no future date | ✓ | | `expenses.quickadd.parse_quick_add`, `record_expense` |
+
 ## Key design decisions
 
 **Integer amounts.** Money is stored as whole cents: `12.34` is `1234`. Floating-point numbers can't represent most decimals exactly (in Python, `0.1 + 0.2` is `0.30000000000000004`), and a ledger that drifts by a fraction of a cent isn't balanced. Text is converted with `Decimal`, never `float()`, and the web page's live totals use integer maths too.
@@ -37,7 +49,9 @@ The design document has the full schema and trigger list: [DESIGN.md §2](DESIGN
 
 **Drafts.** An entry starts as a draft that you can edit, leave unbalanced, or delete. Drafts never affect balances. Posting is the single moment the rules are checked, and the database itself guards that step. That makes it possible to save half-finished work without weakening the rules.
 
-There are 63 smaller decisions, each with its reason, in [DESIGN.md §7](DESIGN.md#7-decision-log).
+**Quick add is a plain parser, not AI.** `parse_quick_add` is a pure function: the sentence, the keyword rules, the payment accounts and today's date go in, and an amount, category, paid-from account and date come out. The longest matching keyword wins, so "swiggy instamart" (Groceries) beats "swiggy" (Dining Out). The same input always gives the same answer, and every case is unit tested. When it isn't sure (no keyword, two amounts), it asks instead of guessing.
+
+There are 86 smaller decisions, each with its reason, in [DESIGN.md §7](DESIGN.md#7-decision-log) and [§9.12](DESIGN.md#912-decisions).
 
 ## How to run it
 
@@ -66,6 +80,23 @@ This creates `ledger.sqlite3` in the current folder. To keep it elsewhere, set `
 
 Then open http://127.0.0.1:5000. It's only reachable from your own computer and has no login.
 
+**Using the expense tracker:**
+
+- **Quick add** (top of the dashboard). Type a sentence and press Add:
+  - `spent 500 on dinner`: ₹500 to Dining Out, paid from your default account
+  - `uber 230 cash`: ₹230 to Transport, paid from Cash
+  - `1,200 groceries yesterday`: ₹1,200 to Groceries, dated yesterday
+  - `rent 1,00,000 01/12 upi`: Indian grouping, a day-first date, paid from Checking
+
+  If a keyword matches, the expense is posted straight away and a card shows it, with a one-click **Reverse**. If nothing matches (say `300 haircut`), nothing is posted yet: pick the category, and tick **Remember** to save "haircut" as a rule for next time.
+- **Spending:** this month's spend per category, the total, and the change against last month.
+- **History:** the last 12 months as a bar chart and a category-by-month table.
+- **Rules:** keyword → category rules. Add or delete your own, or click **Add starter rules** for 157 common keywords and Indian merchants (Swiggy, Zomato, Blinkit, Zepto, Uber, Ola, Jio, Airtel, Amazon, Flipkart and more).
+- **Settings:** the default "paid from" account. The words `cash`, `card` and `upi` (and a few others) override it.
+- **Books:** Accounts (with the books-balance check), Journal and Trial balance, as before.
+
+**Already have a ledger from before the tracker?** Just start the web app: it adds the tracker's tables on the first page load. Then click **Add starter rules** on the Rules page and choose a default on Settings. (`ledger init --seed` does both too, and never touches your existing accounts or entries.)
+
 **Command-line tool:**
 
 ```powershell
@@ -87,17 +118,19 @@ The web app and the CLI use the same ledger file, so anything you add in one sho
 .venv\Scripts\python -m pytest
 ```
 
-All 347 tests should pass in a few seconds. They cover:
+All 697 tests should pass in about 15 seconds. They cover:
 - every rule, tested through Python and again with raw SQL against the database
 - property tests (Hypothesis) that build random ledgers and check they always balance
 - the CLI
+- the quick-add parser: about 100 cases, covering amounts, Indian grouping, keywords, payment words, dates and errors
+- the spending reports and the chart geometry
 - every web page and action, through Flask's test client
 
 If Node.js is installed, one extra test checks the web form's amount maths against Python's; without Node it's skipped.
 
 ## Out of scope
 
-- **Multi-currency.** One currency only, with no exchange rates.
+- **Multi-currency.** One currency only (rupees, shown with `₹`), with no exchange rates.
 - **Tax.** No tax categories, calculations or reports.
 - **Period close.** No closing of months or years and no locked periods. Reports are computed from all posted entries up to an optional "as of" date.
 
@@ -107,6 +140,7 @@ This was built with [Claude Code](https://claude.com/claude-code), working with 
 
 1. **A design came first, reviewed before any code.** The tables, rules, functions and build order were proposed, questioned and changed in review. For example, the CLI became a required part, and the reversal date became "always today". The design was approved before the first line of code.
 2. **The build happened in small, tested slices.** There were 19 slices, from project setup and money parsing through posting, reversal, reports, the CLI and each web page. Each slice is its own commit with its own tests, and the full test suite passed at the end of every slice.
-3. **Decisions were recorded as they were made.** Anything decided during the build that the design didn't specify is in [DESIGN.md §7](DESIGN.md#7-decision-log), with the reason and the alternative not taken, so it could be reviewed afterwards.
+3. **The expense tracker came the same way.** Its design was written into [DESIGN.md §9](DESIGN.md#9-expense-tracker-extension) and committed first. Then it was built in 9 more slices (19–27): rupees and Indian grouping, keyword rules, the rules page, settings, the parser, quick add, the monthly summary, the history chart, and navigation. The core was left untouched.
+4. **Decisions were recorded as they were made.** Anything decided during the build that the design didn't specify is in [DESIGN.md §7](DESIGN.md#7-decision-log) and [§9.12](DESIGN.md#912-decisions), with the reason and the alternative not taken, so it could be reviewed afterwards.
 
 The git history shows the slices in order (`git log --oneline`).

@@ -9,8 +9,8 @@ This document describes **what was built**. The decisions made along the way, an
 | Back end (§2–§4) | Built and approved. Branch `main` |
 | Command-line tool (§5) | Built and approved. Branch `main` |
 | Web app (§6) | Built. Branch `main` |
-| Expense tracker (§9) | Designed; being built in slices 19–27 |
-| Tests | 347, all passing (`python -m pytest`) |
+| Expense tracker (§9) | Built (slices 19–27). Branch `main` |
+| Tests | 697, all passing (`python -m pytest`) |
 
 ---
 
@@ -474,9 +474,13 @@ Triggers: a rule's account must be an **expense** account, and the default "paid
 |---|---|
 | `inr.py` | `parse_inr_amount(text)` accepts `₹`, Indian grouping (`1,00,000`) and Western grouping (`100,000`), then hands off to `parse_amount`. `format_inr(minor)` gives `₹1,00,000.00`. |
 | `rules.py` | `canonical_keyword`, `add_rule`, `delete_rule`, `list_rules`, `rules_map`, `STARTER_RULES`, `seed_keyword_rules` |
-| `settings.py` | `get_default_paid_from`, `set_default_paid_from`, `paid_from_accounts` |
-| `quickadd.py` | `parse_quick_add(text, *, today, rules, payment_accounts, default_paid_from)` is the **pure** parser. `load_context(conn, today)` and `record_expense(conn, ...)` are the database wrappers. |
-| `spending.py` | `monthly_summary(conn, month)`, `spending_history(conn, end_month, months=12)` |
+| `settings.py` | `get_default_paid_from`, `set_default_paid_from`, `paid_from_accounts`, `seed_default_paid_from` |
+| `vocab.py` | The parser's words: payment words, date words, currency and filler words; `canonical_words` |
+| `quickadd.py` | `parse_quick_add(text, *, today, rules, payment_accounts, default_paid_from)` is the **pure** parser; `match_keyword` exposes the longest-match rule. `payment_accounts`, `load_context`, `parse_for` and `record_expense` are the database wrappers. |
+| `spending.py` | `parse_month`, `shift_month`, `month_label`, `percent_change`, `monthly_summary(conn, month)`, `spending_history(conn, end_month, months=12)` |
+| `errors.py` | `InvalidRuleError`, `RuleNotFoundError`, `InvalidSettingError`, `QuickAddError`, `InvalidMonthError`, all `LedgerError`s |
+
+The web layer adds `web/charts.py`: pure SVG bar-chart geometry (`bar_chart`, `nice_step`, `short_rupees`).
 
 ### 9.4 Keyword rules
 
@@ -520,7 +524,7 @@ The steps, in order:
 
 `POST /quick-add`:
 
-- **A keyword matched, and paid-from is known:** post via `record_expense`, which builds the two lines and calls `record_entry`. The dashboard then shows a "Posted" card: amount, category ← paid from, date, description, with a **one-click Reverse** button (`POST /quick-add/<id>/reverse`, which calls `reverse_entry`, dated today as always).
+- **A keyword matched, and paid-from is known:** post via `record_expense`, which builds the two lines and calls `record_entry`. The app redirects to `/?posted=<id>`, and the dashboard shows a "Posted" card: amount, category ← paid from, date, description, with a **one-click Reverse** button (`POST /quick-add/<id>/reverse`, which calls `reverse_entry`, dated today as always, then returns to the dashboard with a message).
 - **No keyword matched** (or no paid-from): post nothing. Show the parsed amount, date and description, and ask for the category (and paid-from if needed). A "Remember" box, ticked by default, holds the suggested keyword (the leftover words, editable). `POST /quick-add/confirm` saves the rule **and** posts the entry in one transaction.
 - **The parser failed:** show the message under the box, with your text kept (400).
 
@@ -537,9 +541,11 @@ The steps, in order:
 
 ### 9.10 Navigation
 
-Dashboard · Spending · History · Rules · Settings · **Books ▾** (Accounts, Journal, Trial balance) · New entry. The dashboard now shows quick add, this month's spend (total, change against last month, top categories) and recent entries. The Books menu is an HTML `<details>` dropdown, so it needs no JavaScript.
+Dashboard · Spending · History · Rules · Settings · **Books ▾** (Accounts, Journal, Trial balance) · New entry. The dashboard now shows quick add, this month's spend (total, change against last month, top five categories) and recent entries, plus the drafts banner when there are drafts. The totals by account type and the "books balance" check (D58) moved to **Books › Accounts**. The Books menu is an HTML `<details>` dropdown, so it needs no JavaScript.
 
 ### 9.11 Slices
+
+Each slice is one commit with its own tests, and the full suite passed after every one. Built in one session at your request.
 
 | # | Slice |
 |---|---|
@@ -552,3 +558,32 @@ Dashboard · Spending · History · Rules · Settings · **Books ▾** (Accounts
 | 25 | Monthly summary |
 | 26 | History with the SVG chart |
 | 27 | Navigation: Books menu, new dashboard |
+
+### 9.12 Decisions
+
+| # | Slice | Decision | Why | Alternative not taken |
+|---|---|---|---|---|
+| D64 | all | **The core files are untouched** (`schema.sql`, `db.py`, `money.py`, `accounts.py`, `entries.py`, `reports.py`, `errors.py`, `seed.py`; `git diff` since the design commit is empty). The tracker's tables and triggers live in `expenses/schema.sql`. | You asked not to change the core or weaken any rule. Adding beside it makes that easy to check. | Add the tables to `schema.sql` |
+| D65 | 19 | Indian grouping is parsed by a new `parse_inr_amount`, which normalises `1,00,000` and a leading `₹` and then calls the unchanged `parse_amount`. Badly grouped text (`1,00,00`) is rejected. | Keeps D64, and the core's amount rules still decide. | Change `parse_amount` |
+| D66 | 19 | The web shows `₹` **with Indian grouping** (`₹1,00,000.00`). The CLI shows Indian grouping **without** `₹`. | The rupee sign and lakh grouping go together. Windows consoles can't always print `₹` (same as D34). | Western grouping with `₹` |
+| D67 | 19 | The entry-form script keeps the rupee sign as `\u20B9`, so the file stays plain ASCII. Its Node test now also compares every case with Python's answer. | No encoding surprises; the browser and the server can't drift apart. | A literal `₹` |
+| D68 | 20 | Keywords are stored in **canonical form**: lowercase `a-z0-9` words joined by single spaces. `Domino's` becomes `dominos`, and `D-Mart` becomes `dmart`. A database `CHECK` enforces the form. | Uniqueness and matching then mean the same thing. | Store as typed and normalise on every match |
+| D69 | 20 | A keyword can't be **only** parser words (`cash`, `yesterday`, `on`). It may contain one (`sunday market`). | Otherwise a rule could silently hijack a payment or date word. | No check |
+| D70 | 20 | Rules point at **expense accounts only**, and the default paid-from at **asset or liability** accounts: checked in Python, with triggers as the backstop. A trigger on `accounts` also stops such an account from changing to a type that breaks this. | Same "enforce twice" principle as the core. An expense can't be "paid from" Groceries. | Python only |
+| D71 | 20 | 157 starter rules across the 11 starter expense accounts. Seeding follows D3: it's idempotent, never changes your rules, and skips missing or non-expense accounts. `ledger init --seed` and `init-db --seed` add them, and the Rules page has an "Add starter rules" button for ledgers created earlier. | Your existing ledger gets them in one click, without re-running init. | Seed automatically on first run (D4 says no) |
+| D72 | 21 | The web app adds the tracker's tables to an existing ledger **on its first request** (`CREATE ... IF NOT EXISTS`, once per app). It still never creates the ledger file itself (D40). | Your current ledger works after an upgrade, with no extra command. | A migration command |
+| D73 | 22 | `ledger init --seed` sets the default paid-from to **Checking** if nothing is set yet. With no default and no payment word, quick add asks. | Most Indian day-to-day spend is UPI from a bank account. | Cash |
+| D74 | 23 | Payment words map to the **starter account names**: cash → Cash; card, credit card, cc → Credit Card; upi, gpay, phonepe, bank, netbanking, debit card → Checking. If the named account is missing, quick add says so rather than guessing. | Simple and predictable. Making payment words editable would be a second rules table. | A payment-word rules table |
+| D75 | 23 | Order: keyword, then payment word, then date, then amount. Keyword words **stay in the description**; payment, date and currency words don't. Filler words are trimmed only at the ends, so "Lunch at swiggy" keeps its "at". | Good descriptions with no extra typing. | Remove filler words everywhere |
+| D76 | 23 | **Longest keyword wins**, by characters; ties go to the one earliest in the sentence. Matching is on whole words, so `tea` never matches `team`. | What you specified, made deterministic. | Most words, or first match |
+| D77 | 23 | Weekday names mean the most recent such day **before** today ("monday" on a Monday is last week). `DD/MM` is day first, and without a year it's the most recent such date that isn't in the future. Future dates and two dates are errors. | Indian date order; "today" covers today. | Allow future dates |
+| D78 | 23 | Exactly one amount. "dinner 500 tea 20" is an error, not a sum or a guess. A token that looks like a number but isn't valid (`1,00,00`) is an error, not a description word. | A wrong amount posted silently is worse than being asked. | Take the first or largest number |
+| D79 | 23 | When nothing matches, the **suggested keyword is all the leftover words** (`spent 900 on hair cut at salon` gives `hair cut at salon`), shown in an editable box, with "Remember" ticked. | You see exactly what will be saved, and can shorten it to one word. | First word only |
+| D80 | 24 | Confirming an unknown category **saves the rule and posts the entry in one transaction**. A bad keyword (for example, a duplicate) posts nothing, and the panel shows why. The confirm panel also lets you correct the amount, date, description and paid-from. | Matches "post this, and remember it" as one action. | Post first, then try the rule |
+| D81 | 24 | The one-click Reverse on the "Posted" card has **no confirmation step**, unlike the entry page (D54). The card stays clickable through `/?posted=<id>`, and it shows "Reversed" once done. | You asked for one click; a reversal is itself a visible, reversible entry. | Reuse the `<details>` confirmation |
+| D82 | 25 | Spend is `debit − credit` on posted lines in expense accounts, so refunds and reversals reduce it, and a month can be negative. A reversal counts in **the month it's dated** (today), so past months never change. | What you specified ("net of credits"), and it follows the core's reversal rule. | Exclude reversed entries from their original month |
+| D83 | 25 | Change against last month shows the amount and a whole-number %. There's no % when last month was zero or negative. Up is red, down is green, with ▲/▼ arrows, so colour isn't the only signal. | A % of nothing is meaningless. For spending, up is usually the bad direction. | Always show % |
+| D84 | 26 | The chart is drawn on the server: one series, one colour (the app's accent), thin bars with rounded tops on a zero baseline, recessive grid, axis labels in Indian units (₹40k, ₹1.5L). Only the latest month gets a direct value label. Native SVG `<title>` tooltips give hover without JavaScript, and each bar links to that month. The table below is the accessible view. | Follows the data-viz guidance; no chart library, no JavaScript, as asked. | A JavaScript chart library |
+| D85 | 26 | History ends at this month by default, with Earlier/Later links in 12-month steps. The category table lists categories × months, with totals. | Matches "last 12 months"; you can still look further back. | A date-range picker |
+| D86 | 27 | The dashboard's type totals and "books balance" check (D58) **moved to Books › Accounts** rather than being dropped. The drafts banner stays on the dashboard. | The dashboard is now about spending; the accounting check is still one click away. | Remove them |
+
