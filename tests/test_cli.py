@@ -6,6 +6,7 @@ import ledger.entries
 from ledger.cli import main
 from ledger.db import connect
 from ledger.reports import account_balance, trial_balance
+from ledger.expenses.starter import TRACKER_ACCOUNTS
 from ledger.seed import STARTER_ACCOUNTS
 
 TODAY = date(2026, 12, 13)
@@ -53,13 +54,14 @@ def test_init_seed_creates_starter_accounts(run, db):
     code, out, _ = run("init", "--seed")
     assert code == 0
     assert f"Added {len(STARTER_ACCOUNTS)} starter accounts" in out
-    assert _count(db, "SELECT COUNT(*) FROM accounts") == len(STARTER_ACCOUNTS)
+    assert "Added tracker accounts: Gifts Received, Gift Card" in out
+    assert _count(db, "SELECT COUNT(*) FROM accounts") == len(STARTER_ACCOUNTS) + len(TRACKER_ACCOUNTS)
 
 
 def test_init_seed_twice_changes_nothing(seeded, db):
     code, out, _ = seeded("init", "--seed")
-    assert code == 0 and "Added 0 starter accounts" in out
-    assert _count(db, "SELECT COUNT(*) FROM accounts") == len(STARTER_ACCOUNTS)
+    assert code == 0 and "Added 0 starter accounts" in out and "tracker accounts" not in out
+    assert _count(db, "SELECT COUNT(*) FROM accounts") == len(STARTER_ACCOUNTS) + len(TRACKER_ACCOUNTS)
 
 
 def test_init_without_seed_has_no_accounts(run, db):

@@ -103,6 +103,16 @@ def test_delete_needs_post(client, conn, acc):
     assert client.get(f"/rules/{rid}/delete").status_code == 405
 
 
+def test_seed_button_adds_the_tracker_accounts_once(client, conn):
+    names = lambda: {r["name"] for r in conn.execute("SELECT name FROM accounts")}  # noqa: E731
+    assert "Gift Card" not in names()
+    client.post("/rules/seed")
+    assert {"Gifts Received", "Gift Card"} <= names()
+    assert "Added the starter accounts Gifts Received and Gift Card" in client.get("/rules").get_data(as_text=True)
+    client.post("/rules/seed")
+    assert "starter accounts" not in client.get("/rules").get_data(as_text=True)
+
+
 def test_seed_button(client, conn):
     resp = client.post("/rules/seed")
     assert resp.status_code == 303

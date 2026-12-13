@@ -5,6 +5,7 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from ledger.accounts import list_accounts
 from ledger.errors import LedgerError
 from ledger.expenses.rules import add_rule, delete_rule, list_rules, seed_keyword_rules
+from ledger.expenses.starter import seed_tracker_accounts
 from ledger.web.db import get_conn
 
 bp = Blueprint("rules", __name__)
@@ -57,7 +58,11 @@ def delete(rule_id: int):
 
 @bp.post("/rules/seed")
 def seed():
-    added = seed_keyword_rules(get_conn())
+    conn = get_conn()
+    accounts = seed_tracker_accounts(conn)  # so the gift rules have somewhere to point
+    if accounts:
+        flash(f"Added the starter account{'' if len(accounts) == 1 else 's'} {' and '.join(accounts)}.", "success")
+    added = seed_keyword_rules(conn)
     flash(f"Added {added} starter rule{'' if added == 1 else 's'}." if added
           else "All the starter rules are already here.", "success")
     return redirect(url_for("rules.index"), code=303)
