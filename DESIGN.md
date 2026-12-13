@@ -11,8 +11,8 @@ This document describes **what was built**. The decisions made along the way, an
 | Web app (§6) | Built. Branch `main` |
 | Expense tracker (§9) | Built (slices 19–27). Branch `main` |
 | Income recording (§10) | Built (slices 28–34). Branch `main` |
-| Login (§11) | Designed; being built in slices 35–38 |
-| Tests | 845, all passing (`python -m pytest`) |
+| Login (§11) | Built (slices 35–38). Branch `main` |
+| Tests | 946, all passing (`python -m pytest`) |
 
 ---
 
@@ -49,7 +49,7 @@ The CLI and the web app never write SQL. They call the library, so every rule ap
 - **Tax.** No tax categories, tax calculations or tax reports.
 - **Period close.** No closing of months or years, no locked periods and no transfer of income and expenses into equity. Reports compute from all posted entries up to an optional "as of" date.
 
-Also not built: logins or multiple users (the web app is local-only), renaming or deleting accounts from the interfaces, importing bank statements.
+Also not built: separate books per user (every user sees the same ledger; the login is in §11), renaming or deleting accounts from the interfaces, importing bank statements.
 
 ---
 
@@ -264,7 +264,7 @@ error: debits 50.00 ≠ credits 45.00 (difference 5.00)
 | Pages | **Server-rendered Jinja templates**, plain HTML forms | No build step. Everything works without JavaScript |
 | JavaScript | One small script on the entry form (`entry_form.js`) | Add/remove lines and live totals. Convenience only; the server re-checks everything |
 | CSRF protection | **Flask-WTF `CSRFProtect`** | Any website open in your browser could otherwise send a form to `127.0.0.1` |
-| Access | `127.0.0.1:5000` only, debug off, no login | Personal and single-user |
+| Access | `127.0.0.1:5000` only, debug off; sign-in required since §11 | Personal; the login keeps others on the same computer out |
 | Look | Off-white background, white cards, one teal accent, Inter or the system font, tabular numbers | Calm and readable. Touch targets are at least 44 px. Works at phone width |
 
 ### 6.2 Layout
@@ -433,6 +433,7 @@ Decisions made while building, beyond what the original design specified. **D1�
 ## 8. Open items
 
 - **Click through in a real browser.** Automated tests cover the server side and the script's maths; the in-page behaviour was checked in jsdom, not a real browser (D63).
+- **Login hardening** (not planned, D106): no lockout or rate limit after failed sign-ins, no password change or user removal from the CLI yet.
 - **Possible later additions** (not planned): renaming accounts from the interfaces (D23), CSV export, importing bank statements.
 
 ---
@@ -719,6 +720,8 @@ The plain password is never stored, logged, printed or put in the session.
 - **No users yet:** the login page says to run `ledger user add USERNAME`.
 
 ### 11.5 Slices
+
+Each slice is one commit with its own tests, and the full suite passed after every one. The core files are untouched.
 
 | # | Slice |
 |---|---|

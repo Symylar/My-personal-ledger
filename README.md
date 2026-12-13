@@ -53,7 +53,7 @@ The tracker is built **on top of** the ledger, and the ledger's core files are u
 
 **Quick add is a plain parser, not AI.** `parse_quick_add` is a pure function: the sentence, the keyword rules, the money-word accounts, the defaults and today's date go in, and an amount, kind (expense or income), category, account and date come out. The longest matching keyword wins, so "swiggy instamart" (Groceries) beats "swiggy" (Dining Out). A rule pointing at an income account makes the sentence income. The same input always gives the same answer, and every case is unit tested. When it isn't sure (no keyword, two amounts), it asks instead of guessing.
 
-There are 100 smaller decisions, each with its reason, in [DESIGN.md §7](DESIGN.md#7-decision-log), [§9.12](DESIGN.md#912-decisions) and [§10.8](DESIGN.md#108-decisions).
+There are 109 smaller decisions, each with its reason, in [DESIGN.md §7](DESIGN.md#7-decision-log), [§9.12](DESIGN.md#912-decisions), [§10.8](DESIGN.md#108-decisions) and [§11.6](DESIGN.md#116-decisions).
 
 ## How to run it
 
@@ -80,7 +80,19 @@ This creates `ledger.sqlite3` in the current folder. To keep it elsewhere, set `
 .venv\Scripts\python -m ledger.web
 ```
 
-Then open http://127.0.0.1:5000. It's only reachable from your own computer and has no login.
+**Add a user** before you first sign in. It asks for the password twice and doesn't show it as you type:
+
+```powershell
+.venv\Scripts\ledger user add USERNAME
+```
+
+Then open http://127.0.0.1:5000 and sign in. The app is only reachable from your own computer, and every page needs you to be signed in.
+
+**About the login:**
+- Only a salted hash of each password is stored (werkzeug's `generate_password_hash`), never the password itself. Passwords need at least 8 characters. Usernames ignore case: one name in capitals or lower case is the same user.
+- A failed sign-in always says "Incorrect username or password.", so it doesn't reveal whether the username exists.
+- The session cookie is `HttpOnly` and `SameSite=Lax`, is signed with the secret key kept next to your ledger (`ledger.secret_key`, ignored by git), and ends when you close the browser. **Sign out** is in the navigation.
+- There's no sign-up page and no default user. A ledger made before the login existed gets the users table automatically; just run `ledger user add`.
 
 **Using the expense and income tracker:**
 
@@ -126,13 +138,14 @@ The web app and the CLI use the same ledger file, so anything you add in one sho
 .venv\Scripts\python -m pytest
 ```
 
-All 845 tests should pass in about 25 seconds. They cover:
+All 946 tests should pass in about 50 seconds. They cover:
 - every rule, tested through Python and again with raw SQL against the database
 - property tests (Hypothesis) that build random ledgers and check they always balance
 - the CLI
 - the quick-add parser: about 160 cases, covering amounts, Indian grouping, keywords, money words, income, dates and errors
 - the income and spending reports and the chart geometry
 - every web page and action, through Flask's test client
+- the login: sign-in success, wrong password, unknown user, protected pages redirecting, sign-out, CSRF on the form, the cookie flags, and that only a hash is stored. Test passwords are made up at run time.
 
 If Node.js is installed, one extra test checks the web form's amount maths against Python's; without Node it's skipped.
 
@@ -150,6 +163,7 @@ This was built with [Claude Code](https://claude.com/claude-code), working with 
 2. **The build happened in small, tested slices.** There were 19 slices, from project setup and money parsing through posting, reversal, reports, the CLI and each web page. Each slice is its own commit with its own tests, and the full test suite passed at the end of every slice.
 3. **The expense tracker came the same way.** Its design was written into [DESIGN.md §9](DESIGN.md#9-expense-tracker-extension) and committed first. Then it was built in 9 more slices (19–27): rupees and Indian grouping, keyword rules, the rules page, settings, the parser, quick add, the monthly summary, the history chart, and navigation. The core was left untouched.
 4. **Income recording followed the same pattern.** [DESIGN.md §10](DESIGN.md#10-income-recording-extension) came first, then 7 slices (28–34): the new starter accounts, income rules, the received-into setting, the parser, quick add, the monthly summary and the history. The core was still left untouched.
-5. **Decisions were recorded as they were made.** Anything decided during the build that the design didn't specify is in [DESIGN.md §7](DESIGN.md#7-decision-log), [§9.12](DESIGN.md#912-decisions) and [§10.8](DESIGN.md#108-decisions), with the reason and the alternative not taken, so it could be reviewed afterwards.
+5. **The login came the same way.** [DESIGN.md §11](DESIGN.md#11-login-extension) first, then 4 slices (35–38): the users table, `ledger user add`, the login page, and protecting every page.
+6. **Decisions were recorded as they were made.** Anything decided during the build that the design didn't specify is in [DESIGN.md §7](DESIGN.md#7-decision-log), [§9.12](DESIGN.md#912-decisions), [§10.8](DESIGN.md#108-decisions) and [§11.6](DESIGN.md#116-decisions), with the reason and the alternative not taken, so it could be reviewed afterwards.
 
 The git history shows the slices in order (`git log --oneline`).
