@@ -26,7 +26,9 @@ def balanced_lines(draw):
     total = sum(debits)
     # Split the same total into 1-3 positive credit pieces.
     pieces = draw(st.integers(min_value=1, max_value=min(3, total)))
-    cuts = sorted(draw(st.sets(st.integers(1, total - 1), min_size=pieces - 1, max_size=pieces - 1)))
+    cuts = []
+    if pieces > 1:  # total >= 2 here, so there is room for cut points
+        cuts = sorted(draw(st.sets(st.integers(1, total - 1), min_size=pieces - 1, max_size=pieces - 1)))
     bounds = [0, *cuts, total]
     credits = [b - a for a, b in zip(bounds, bounds[1:])]
     account = st.integers(min_value=0, max_value=len(ACCOUNTS) - 1)
