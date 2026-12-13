@@ -57,14 +57,23 @@ def _app_raising(db_path, exc, csrf=False):
     return app
 
 
-def test_ledger_errors_render_an_error_page(db_path):
-    resp = _app_raising(db_path, AlreadyReversedError("entry #3 was already reversed by #4")).test_client().get("/boom")
+def _signed_in(app, user_id):
+    client = app.test_client()
+    with client.session_transaction() as s:
+        s["user_id"] = user_id
+    return client
+
+
+def test_ledger_errors_render_an_error_page(db_path, user_id):
+    app = _app_raising(db_path, AlreadyReversedError("entry #3 was already reversed by #4"))
+    resp = _signed_in(app, user_id).get("/boom")
     assert resp.status_code == 409
     assert "entry #3 was already reversed by #4" in resp.get_data(as_text=True)
 
 
-def test_integrity_error_is_409_and_logged(db_path, caplog):
-    resp = _app_raising(db_path, sqlite3.IntegrityError("posted entries cannot be changed")).test_client().get("/boom")
+def test_integrity_error_is_409_and_logged(db_path, user_id, caplog):
+    app = _app_raising(db_path, sqlite3.IntegrityError("posted entries cannot be changed"))
+    resp = _signed_in(app, user_id).get("/boom")
     assert resp.status_code == 409
     assert "refused this change" in resp.get_data(as_text=True)
     assert "Database rule blocked" in caplog.text
@@ -82,8 +91,8 @@ def test_csrf_blocks_post_without_token(db_path):
     assert "Form expired" in resp.get_data(as_text=True)
 
 
-def test_csrf_allows_post_with_token(db_path):
-    client = _app_raising(db_path, None, csrf=True).test_client()
+def test_csrf_allows_post_with_token(db_path, user_id):
+    client = _signed_in(_app_raising(db_path, None, csrf=True), user_id)
     token = client.get("/form").get_data(as_text=True)  # as a browser would
     resp = client.post("/submit", data={"csrf_token": token})
     assert resp.status_code == 200

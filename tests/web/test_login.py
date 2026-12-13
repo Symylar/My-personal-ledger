@@ -1,33 +1,14 @@
 """Sign in, sign out and the session cookie (DESIGN.md §11, slice 37)."""
 
-import secrets
-
 import pytest
 
-from ledger.auth import init_auth_schema
-from ledger.auth.users import create_user
 from ledger.db import connect
 
 
-@pytest.fixture
-def password():
-    return secrets.token_urlsafe(16)  # made up at run time; never a real credential
+def _without_token(html):
+    import re
 
-
-@pytest.fixture
-def user_id(db_path, password):
-    conn = connect(str(db_path))
-    try:
-        init_auth_schema(conn)
-        return create_user(conn, "tester", password)
-    finally:
-        conn.close()
-
-
-@pytest.fixture
-def anon(app):
-    """A browser with no session."""
-    return app.test_client()
+    return re.sub(r'name="csrf_token" value="[^"]*"', "", html)
 
 
 def sign_in(client, username, password, **extra):
@@ -47,7 +28,11 @@ def test_login_page_has_header_fields_and_button(anon, user_id):
     assert "ledger user add" not in html  # a user exists
 
 
-def test_login_page_says_how_to_add_the_first_user(anon):
+def test_login_page_says_how_to_add_the_first_user(anon, db_path):
+    conn = connect(str(db_path))
+    conn.execute("DELETE FROM users")
+    conn.commit()
+    conn.close()
     html = anon.get("/login").get_data(as_text=True)
     assert "No users yet" in html and "ledger user add USERNAME" in html
 
@@ -82,7 +67,7 @@ def test_unknown_user_shows_the_same_message(anon, user_id, password):
     html = unknown.get_data(as_text=True)
     assert "Incorrect username or password." in html
     # Nothing else differs except the echoed name.
-    assert html.replace('value="nobody"', "") == wrong_pw.replace('value="tester"', "")
+    assert _without_token(html).replace('value="nobody"', "") == _without_token(wrong_pw).replace('value="tester"', "")
     with anon.session_transaction() as s:
         assert "user_id" not in s
 
@@ -133,8 +118,8 @@ def test_sign_out_clears_the_session(anon, user_id, password):
     assert "You&#39;re signed out." in anon.get("/login").get_data(as_text=True)
 
 
-def test_sign_out_is_post_only(anon):
-    assert anon.get("/logout").status_code == 405
+def test_sign_out_is_post_only(client):
+    assert client.get("/logout").status_code == 405
 
 
 def test_deleted_user_session_is_dropped(anon, db_path, user_id, password):
@@ -199,3 +184,81 @@ def test_logout_without_csrf_token_is_refused(csrf_app, user_id):
     assert client.post("/logout").status_code == 400
     with client.session_transaction() as s:
         assert s["user_id"] == user_id
+
+
+# --- every page needs a session (slice 38) ---------------------------------------------
+
+PAGES = ["/", "/spending", "/spending/history", "/rules", "/settings", "/accounts", "/entries",
+         "/entries/new", "/reports/trial-balance", "/no-such-page"]
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_protected_pages_redirect_to_login(anon, path):
+    resp = anon.get(path)
+    assert resp.status_code == 302
+    assert resp.headers["Location"].startswith("/login?next=")
+
+
+@pytest.mark.parametrize("path", PAGES[:-1])
+def test_signed_in_pages_load(client, path):
+    assert client.get(path).status_code == 200
+
+
+def test_redirect_remembers_the_page_and_query(anon):
+    resp = anon.get("/spending?month=2026-11")
+    assert resp.headers["Location"] == "/login?next=/spending?month%3D2026-11"
+
+
+@pytest.mark.parametrize(
+    "path, data",
+    [("/quick-add", {"text": "uber 230 cash"}), ("/accounts", {"name": "X", "type": "asset"}),
+     ("/settings", {"default_paid_from": ""}), ("/rules", {"keyword": "x", "account_id": "1"})],
+)
+def test_posts_without_a_session_change_nothing(anon, db_path, path, data):
+    before = _counts(db_path)
+    resp = anon.post(path, data=data)
+    assert resp.status_code == 302 and resp.headers["Location"] == "/login"
+    assert _counts(db_path) == before
+
+
+def _counts(db_path):
+    conn = connect(str(db_path))
+    try:
+        return tuple(conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in ("accounts", "journal_entries"))
+    finally:
+        conn.close()
+
+
+def test_sign_in_then_reach_the_page_you_wanted(anon, password):
+    first = anon.get("/rules")
+    login_url = first.headers["Location"]
+    html = anon.get(login_url).get_data(as_text=True)
+    assert '<input type="hidden" name="next" value="/rules">' in html
+    resp = sign_in(anon, "tester", password, next="/rules")
+    assert resp.headers["Location"] == "/rules"
+    assert anon.get("/rules").status_code == 200
+
+
+def test_after_sign_out_pages_redirect_again(client):
+    assert client.get("/").status_code == 200
+    client.post("/logout")
+    assert client.get("/").status_code == 302
+
+
+def test_stylesheet_is_open(anon):
+    assert anon.get("/static/app.css").status_code == 200
+
+
+def test_nav_has_sign_out_and_the_user(client):
+    html = client.get("/").get_data(as_text=True)
+    nav = html[html.index('<nav class="nav"'):html.index("</nav>")]
+    assert '<form method="post" action="/logout" class="nav-signout">' in nav
+    assert '<button type="submit" class="link-button">Sign out</button>' in nav
+    assert 'class="small muted nav-user">tester<' in nav
+
+
+def test_missing_ledger_still_explains_itself(tmp_path):
+    from ledger.web import create_app
+
+    app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "none.sqlite3"), "SECRET_KEY": "x"})
+    assert app.test_client().get("/").status_code == 503

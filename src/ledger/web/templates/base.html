@@ -27,6 +27,13 @@
         </div>
       </details>
       <a class="btn nav-cta" href="{{ url_for('entries.new') }}">New entry</a>
+      {% if g.user %}
+      <form method="post" action="{{ url_for('auth.logout') }}" class="nav-signout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <span class="small muted nav-user">{{ g.user.username }}</span>
+        <button type="submit" class="link-button">Sign out</button>
+      </form>
+      {% endif %}
     </nav>
   </header>
   {% endblock %}

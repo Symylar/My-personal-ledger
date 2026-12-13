@@ -25,6 +25,20 @@ def load_user() -> None:
         session.clear()
 
 
+# Pages anyone may see. Everything else needs a signed-in session (D107).
+OPEN_ENDPOINTS = frozenset({"auth.login", "auth.login_submit", "auth.logout", "static"})
+
+
+@bp.before_app_request
+def require_login():
+    """Send anyone not signed in to /login, remembering the page they wanted."""
+    if g.user is not None or request.endpoint in OPEN_ENDPOINTS:
+        return None
+    get_conn()  # no ledger file yet: show how to create one (503), not a login form
+    target = request.full_path.rstrip("?") if request.method == "GET" else None
+    return redirect(url_for("auth.login", next=safe_next(target)))
+
+
 def safe_next(target: str | None) -> str | None:
     """Only follow `next` to a path on this site: never another host or scheme."""
     if not target or "\\" in target:
