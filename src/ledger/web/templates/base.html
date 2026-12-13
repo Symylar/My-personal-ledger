@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body>
+  {% block header %}
   <header class="site-header">
     <nav class="nav" aria-label="Main">
       <a class="brand" href="{{ url_for('dashboard.index') }}">Ledger</a>
@@ -28,6 +29,7 @@
       <a class="btn nav-cta" href="{{ url_for('entries.new') }}">New entry</a>
     </nav>
   </header>
+  {% endblock %}
   <main class="page">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, message in messages %}

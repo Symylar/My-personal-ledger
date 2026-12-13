@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block header %}{% endblock %}
+{% block content %}
+  <div class="login">
+    <section class="panel login-card" aria-labelledby="login-heading">
+      <h1 id="login-heading">Aspire Personal Finance</h1>
+      <p class="muted login-sub">Sign in to your ledger.</p>
+      {% if error %}<p class="flash flash-error" role="alert">{{ error }}</p>{% endif %}
+      <form method="post" action="{{ url_for('auth.login_submit') }}" class="login-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        <div class="field">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" value="{{ username }}" autocomplete="username"
+                 autocapitalize="none" spellcheck="false" required {% if not username %}autofocus{% endif %}>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required
+                 {% if username %}autofocus{% endif %}>
+        </div>
+        <button type="submit" class="btn login-button">Sign in</button>
+      </form>
+      {% if no_users %}
+        <p class="small muted login-help">No users yet. Add one from a terminal: <code>ledger user add USERNAME</code></p>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

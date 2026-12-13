@@ -33,6 +33,10 @@ def _secret_key_for(database: str) -> str:
 def create_app(config: dict | None = None) -> Flask:
     app = Flask(__name__)
     app.config["DATABASE"] = os.environ.get("LEDGER_DB", DEFAULT_DB)
+    # Session cookie: not readable by scripts, not sent on cross-site posts.
+    # It's signed with the secret key file and ends when the browser closes.
+    app.config["SESSION_COOKIE_HTTPONLY"] = True
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     if config:
         app.config.update(config)
     app.config["DATABASE"] = str(Path(app.config["DATABASE"]).resolve())
@@ -44,8 +48,9 @@ def create_app(config: dict | None = None) -> Flask:
     register_filters(app)
     register_error_handlers(app)
 
-    from ledger.web.routes import accounts, dashboard, entries, quickadd, reports, rules, settings, spending
+    from ledger.web.routes import accounts, auth, dashboard, entries, quickadd, reports, rules, settings, spending
 
+    app.register_blueprint(auth.bp)
     app.register_blueprint(dashboard.bp)
     app.register_blueprint(accounts.bp)
     app.register_blueprint(entries.bp)
@@ -59,6 +64,7 @@ def create_app(config: dict | None = None) -> Flask:
     @click.option("--seed", is_flag=True, help="Add the starter chart of accounts.")
     def init_db_command(seed: bool) -> None:
         """Create the ledger file (safe to run again)."""
+        from ledger.auth import init_auth_schema
         from ledger.db import connect, init_schema
         from ledger.expenses import init_expense_schema
         from ledger.expenses.rules import seed_keyword_rules
@@ -70,6 +76,7 @@ def create_app(config: dict | None = None) -> Flask:
         try:
             init_schema(conn)
             init_expense_schema(conn)
+            init_auth_schema(conn)
             click.echo(f"Ledger ready at {app.config['DATABASE']}")
             if seed:
                 click.echo(f"Added {seed_chart_of_accounts(conn)} starter accounts")

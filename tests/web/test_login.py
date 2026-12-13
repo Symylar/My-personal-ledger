@@ -1,0 +1,201 @@
+"""Sign in, sign out and the session cookie (DESIGN.md §11, slice 37)."""
+
+import secrets
+
+import pytest
+
+from ledger.auth import init_auth_schema
+from ledger.auth.users import create_user
+from ledger.db import connect
+
+
+@pytest.fixture
+def password():
+    return secrets.token_urlsafe(16)  # made up at run time; never a real credential
+
+
+@pytest.fixture
+def user_id(db_path, password):
+    conn = connect(str(db_path))
+    try:
+        init_auth_schema(conn)
+        return create_user(conn, "tester", password)
+    finally:
+        conn.close()
+
+
+@pytest.fixture
+def anon(app):
+    """A browser with no session."""
+    return app.test_client()
+
+
+def sign_in(client, username, password, **extra):
+    return client.post("/login", data={"username": username, "password": password, **extra})
+
+
+def test_login_page_has_header_fields_and_button(anon, user_id):
+    resp = anon.get("/login")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert "<h1 id=\"login-heading\">Aspire Personal Finance</h1>" in html
+    assert 'name="username"' in html and 'type="text"' in html
+    assert 'name="password" type="password"' in html
+    assert '<button type="submit" class="btn login-button">Sign in</button>' in html
+    assert 'href="/static/app.css"' in html  # the app's own styles
+    assert 'class="site-header"' not in html  # no navigation before signing in
+    assert "ledger user add" not in html  # a user exists
+
+
+def test_login_page_says_how_to_add_the_first_user(anon):
+    html = anon.get("/login").get_data(as_text=True)
+    assert "No users yet" in html and "ledger user add USERNAME" in html
+
+
+def test_sign_in_success_sets_session_and_redirects(anon, user_id, password):
+    resp = sign_in(anon, "tester", password)
+    assert resp.status_code == 303 and resp.headers["Location"] == "/"
+    with anon.session_transaction() as s:
+        assert s["user_id"] == user_id
+        assert password not in str(dict(s))
+
+
+def test_sign_in_ignores_username_case(anon, user_id, password):
+    assert sign_in(anon, "TESTER", password).status_code == 303
+
+
+def test_wrong_password_shows_the_generic_message(anon, user_id, password):
+    resp = sign_in(anon, "tester", password + "x")
+    assert resp.status_code == 401
+    html = resp.get_data(as_text=True)
+    assert "Incorrect username or password." in html
+    assert 'value="tester"' in html  # name kept
+    assert password not in html
+    with anon.session_transaction() as s:
+        assert "user_id" not in s
+
+
+def test_unknown_user_shows_the_same_message(anon, user_id, password):
+    wrong_pw = sign_in(anon, "tester", password + "x").get_data(as_text=True)
+    unknown = sign_in(anon, "nobody", password)
+    assert unknown.status_code == 401
+    html = unknown.get_data(as_text=True)
+    assert "Incorrect username or password." in html
+    # Nothing else differs except the echoed name.
+    assert html.replace('value="nobody"', "") == wrong_pw.replace('value="tester"', "")
+    with anon.session_transaction() as s:
+        assert "user_id" not in s
+
+
+@pytest.mark.parametrize("data", [{}, {"username": "tester"}, {"password": "x" * 10}])
+def test_missing_fields_fail_generically(anon, user_id, data):
+    resp = anon.post("/login", data=data)
+    assert resp.status_code == 401 and "Incorrect username or password." in resp.get_data(as_text=True)
+
+
+def test_sign_in_follows_a_local_next(anon, user_id, password):
+    resp = sign_in(anon, "tester", password, next="/spending?month=2026-11")
+    assert resp.headers["Location"] == "/spending?month=2026-11"
+
+
+@pytest.mark.parametrize("target", ["https://evil.example/", "//evil.example/x", "/\\evil.example", "javascript:alert(1)", "relative"])
+def test_sign_in_ignores_an_outside_next(anon, user_id, password, target):
+    resp = sign_in(anon, "tester", password, next=target)
+    assert resp.headers["Location"] == "/"
+
+
+def test_login_page_keeps_next_in_the_form(anon, user_id):
+    html = anon.get("/login?next=/rules").get_data(as_text=True)
+    assert '<input type="hidden" name="next" value="/rules">' in html
+    assert 'name="next"' not in anon.get("/login?next=//evil.example").get_data(as_text=True)
+
+
+def test_signed_in_user_visiting_login_goes_home(anon, user_id, password):
+    sign_in(anon, "tester", password)
+    resp = anon.get("/login")
+    assert resp.status_code == 302 and resp.headers["Location"] == "/"
+
+
+def test_session_is_fresh_after_sign_in(anon, user_id, password):
+    with anon.session_transaction() as s:
+        s["leftover"] = "from before"
+    sign_in(anon, "tester", password)
+    with anon.session_transaction() as s:
+        assert "leftover" not in s
+
+
+def test_sign_out_clears_the_session(anon, user_id, password):
+    sign_in(anon, "tester", password)
+    resp = anon.post("/logout")
+    assert resp.status_code == 303 and resp.headers["Location"] == "/login"
+    with anon.session_transaction() as s:
+        assert "user_id" not in s
+    assert "You&#39;re signed out." in anon.get("/login").get_data(as_text=True)
+
+
+def test_sign_out_is_post_only(anon):
+    assert anon.get("/logout").status_code == 405
+
+
+def test_deleted_user_session_is_dropped(anon, db_path, user_id, password):
+    sign_in(anon, "tester", password)
+    conn = connect(str(db_path))
+    conn.execute("DELETE FROM users")
+    conn.commit()
+    conn.close()
+    assert anon.get("/login").status_code == 200  # not treated as signed in
+    with anon.session_transaction() as s:
+        assert "user_id" not in s
+
+
+def test_session_cookie_is_httponly_and_samesite_lax(anon, user_id, password):
+    resp = sign_in(anon, "tester", password)
+    cookie = resp.headers["Set-Cookie"]
+    assert "HttpOnly" in cookie and "SameSite=Lax" in cookie
+    assert "Expires" not in cookie  # ends with the browser
+
+
+def test_session_config(app):
+    assert app.config["SESSION_COOKIE_HTTPONLY"] is True
+    assert app.config["SESSION_COOKIE_SAMESITE"] == "Lax"
+
+
+# --- CSRF stays on -----------------------------------------------------------------
+
+@pytest.fixture
+def csrf_app(db_path):
+    from ledger.web import create_app
+
+    return create_app({"TESTING": True, "DATABASE": str(db_path), "SECRET_KEY": "test"})
+
+
+def test_login_form_carries_a_csrf_token(csrf_app, user_id):
+    html = csrf_app.test_client().get("/login").get_data(as_text=True)
+    assert 'name="csrf_token" value="' in html
+
+
+def test_login_without_csrf_token_is_refused(csrf_app, user_id, password):
+    client = csrf_app.test_client()
+    resp = sign_in(client, "tester", password)
+    assert resp.status_code == 400
+    with client.session_transaction() as s:
+        assert "user_id" not in s
+
+
+def test_login_with_csrf_token_works(csrf_app, user_id, password):
+    import re
+
+    client = csrf_app.test_client()
+    html = client.get("/login").get_data(as_text=True)
+    token = re.search(r'name="csrf_token" value="([^"]+)"', html).group(1)
+    resp = sign_in(client, "tester", password, csrf_token=token)
+    assert resp.status_code == 303
+
+
+def test_logout_without_csrf_token_is_refused(csrf_app, user_id):
+    client = csrf_app.test_client()
+    with client.session_transaction() as s:
+        s["user_id"] = user_id
+    assert client.post("/logout").status_code == 400
+    with client.session_transaction() as s:
+        assert s["user_id"] == user_id

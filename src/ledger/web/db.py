@@ -5,6 +5,7 @@ from pathlib import Path
 
 from flask import Flask, current_app, g, render_template
 
+from ledger.auth import init_auth_schema
 from ledger.db import connect
 from ledger.expenses import init_expense_schema
 
@@ -20,8 +21,9 @@ def get_conn() -> sqlite3.Connection:
             raise LedgerMissing(path)
         g.conn = connect(path)
         if not current_app.extensions.get("expense_schema_ready"):
-            # Existing ledgers get the expense tracker's tables on first use.
+            # Existing ledgers get the tracker's and login's tables on first use.
             init_expense_schema(g.conn)
+            init_auth_schema(g.conn)  # and the users table (§11)
             current_app.extensions["expense_schema_ready"] = True
     return g.conn
 
