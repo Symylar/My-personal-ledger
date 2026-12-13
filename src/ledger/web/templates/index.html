@@ -1,11 +1,47 @@
 {% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-  <h1>Dashboard</h1>
-  <p class="muted">The ledger is connected. More pages arrive in the next slices.</p>
+  <div class="page-head">
+    <h1>Dashboard</h1>
+    <p class="muted">Posted entries only</p>
+  </div>
+
   <dl class="stats">
-    <div class="card"><dt>Accounts</dt><dd>{{ account_count }}</dd></div>
-    <div class="card"><dt>Entries</dt><dd>{{ entry_count }}</dd></div>
-    <div class="card"><dt>Drafts waiting</dt><dd>{{ draft_count }}</dd></div>
+    {% for type, label in [('asset', 'Assets'), ('liability', 'Liabilities'), ('equity', 'Equity'), ('income', 'Income'), ('expense', 'Expenses')] %}
+    <div class="card"><dt>{{ label }}</dt><dd>{{ totals[type] | money }}</dd></div>
+    {% endfor %}
   </dl>
+
+  <div class="banners">
+    {% if difference == 0 %}
+    <div class="banner banner-ok" role="status">
+      <strong>The books balance</strong>
+      <span>Assets {{ totals.asset | money }} = Liabilities {{ totals.liability | money }} + Equity {{ totals.equity | money }} + (Income {{ totals.income | money }} − Expenses {{ totals.expense | money }})</span>
+    </div>
+    {% else %}
+    <div class="banner banner-error" role="alert">
+      <strong>The books don't balance (off by {{ difference | abs | money }})</strong>
+      <span>This shouldn't be possible. Please report it as a bug.</span>
+    </div>
+    {% endif %}
+    {% if draft_count %}
+    <a class="banner banner-draft" href="{{ url_for('entries.journal', status='draft') }}">
+      <strong>{{ draft_count }} draft{{ '' if draft_count == 1 else 's' }} waiting to be posted</strong>
+      <span>Drafts don't count toward balances. Review them →</span>
+    </a>
+    {% endif %}
+  </div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Recent entries</h2>
+      <a href="{{ url_for('entries.journal') }}">View all</a>
+    </div>
+    {% if recent %}
+      {% with rows = recent %}{% include "_entry_rows.html" %}{% endwith %}
+    {% else %}
+      <p class="empty">No entries yet. <a href="{{ url_for('entries.new') }}">Record your first entry</a>.
+        Tip: start by moving your current balances in, e.g. debit Checking, credit Opening Balance.</p>
+    {% endif %}
+  </section>
 {% endblock %}

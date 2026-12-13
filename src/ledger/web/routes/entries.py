@@ -5,7 +5,7 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from ledger import entries
 from ledger.accounts import ACCOUNT_TYPES, list_accounts
 from ledger.db import transaction
-from ledger.errors import LedgerError, PostedEntryImmutableError
+from ledger.errors import InvalidEntryError, LedgerError, PostedEntryImmutableError
 from ledger.money import format_amount
 from ledger.web.db import get_conn
 from ledger.web.errors import status_for
@@ -116,8 +116,28 @@ def delete(entry_id: int):
 
 @bp.get("/entries/deleted")
 def after_delete():
-    # Slice 17 points this at the Journal; until then, go home.
-    return redirect(url_for("dashboard.index"), code=303)
+    return redirect(url_for("entries.journal"), code=303)
+
+
+@bp.get("/entries")
+def journal():
+    conn = get_conn()
+    status = request.args.get("status") or None
+    account_text = request.args.get("account") or None
+    if account_text is not None and not account_text.isdigit():
+        raise InvalidEntryError(f"{account_text!r} is not an account id")
+    account_id = int(account_text) if account_text else None
+    found = entries.list_entries(conn, status=status, account_id=account_id)  # validates status
+    accounts = list_accounts(conn)
+    return render_template(
+        "journal.html",
+        entries=found,
+        status=status,
+        account_id=account_id,
+        account_name=next((a.name for a in accounts if a.id == account_id), None),
+        accounts=accounts,
+        draft_count=entries.count_drafts(conn),
+    )
 
 
 @bp.post("/entries/<int:entry_id>/reverse")

@@ -13,7 +13,7 @@ def test_home_page_renders(client):
     html = resp.get_data(as_text=True)
     assert "<title>Dashboard · Ledger</title>" in html
     assert 'aria-current="page"' in html
-    assert "<dd>20</dd>" in html  # seeded starter accounts
+    assert "The books balance" in html and "No entries yet" in html
 
 
 def test_stylesheet_is_served(client):

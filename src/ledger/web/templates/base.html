@@ -14,7 +14,10 @@
          {% if request.endpoint == 'dashboard.index' %}aria-current="page"{% endif %}>Dashboard</a>
       <a href="{{ url_for('accounts.index') }}"
          {% if request.endpoint and request.endpoint.startswith('accounts.') %}aria-current="page"{% endif %}>Accounts</a>
-      {# Journal and Trial balance links arrive with their slices. #}
+      <a href="{{ url_for('entries.journal') }}"
+         {% if request.endpoint == 'entries.journal' %}aria-current="page"{% endif %}>Journal</a>
+      <a href="{{ url_for('reports.trial_balance_page') }}"
+         {% if request.endpoint == 'reports.trial_balance_page' %}aria-current="page"{% endif %}>Trial balance</a>
       <a class="btn nav-cta" href="{{ url_for('entries.new') }}">New entry</a>
     </nav>
   </header>

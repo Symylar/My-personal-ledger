@@ -27,7 +27,7 @@
         <tbody>
           {% for b in balances %}
           <tr>
-            <th scope="row">{{ b.name }}</th>
+            <th scope="row"><a href="{{ url_for('entries.journal', account=b.account_id) }}">{{ b.name }}</a></th>
             <td class="muted">{{ b.type }}</td>
             <td class="num">{{ b.balance | money }}</td>
           </tr>
@@ -39,7 +39,7 @@
       <p class="empty">No accounts{% if type_filter %} of type {{ type_filter }}{% endif %} yet.</p>
     {% endif %}
   </section>
-  <p class="muted small">Balances are on each account's normal side and include posted entries only.</p>
+  <p class="muted small">Balances are on each account's normal side and include posted entries only. Click an account to see its entries.</p>
 
   <section class="panel form-panel" aria-labelledby="new-account">
     <h2 id="new-account">New account</h2>

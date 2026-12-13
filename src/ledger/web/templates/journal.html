@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Journal{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <h1>Journal{% if account_name %}: {{ account_name }}{% endif %}</h1>
+    <form method="get" class="inline-form" aria-label="Filter by account">
+      {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+      <label for="account">Account</label>
+      <select id="account" name="account">
+        <option value="">Any account</option>
+        {% for a in accounts %}<option value="{{ a.id }}" {% if a.id == account_id %}selected{% endif %}>{{ a.name }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn btn-secondary">Filter</button>
+    </form>
+  </div>
+
+  <nav class="tabs" aria-label="Entry status">
+    {% for value, label in [(None, 'All'), ('draft', 'Drafts (' ~ draft_count ~ ')'), ('posted', 'Posted')] %}
+      <a href="{{ url_for('entries.journal', status=value, account=account_id) }}"
+         {% if status == value %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+
+  <section class="panel">
+    {% if entries %}
+      {% with rows = entries %}{% include "_entry_rows.html" %}{% endwith %}
+    {% else %}
+      <p class="empty">No entries match. <a href="{{ url_for('entries.new') }}">Record an entry</a>.</p>
+    {% endif %}
+  </section>
+  <p class="muted small">Newest first, by entry date. Amount is the entry's total debits.</p>
+{% endblock %}

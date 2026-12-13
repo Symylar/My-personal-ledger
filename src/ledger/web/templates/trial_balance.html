@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Trial balance{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <h1>Trial balance{% if tb.as_of %} <span class="muted">as of {{ tb.as_of }}</span>{% endif %}</h1>
+    <form method="get" class="inline-form" aria-label="Report options">
+      <label for="as_of">As of</label>
+      <input type="date" id="as_of" name="as_of" value="{{ tb.as_of or '' }}">
+      <label class="check"><input type="checkbox" name="all" value="1" {% if show_all %}checked{% endif %}> Show zero balances</label>
+      <button type="submit" class="btn btn-secondary">Update</button>
+    </form>
+  </div>
+
+  <section class="panel">
+    <div class="table-scroll">
+      <table class="t">
+        <thead>
+          <tr>
+            <th scope="col" style="width: 44%">Account</th>
+            <th scope="col" style="width: 16%">Type</th>
+            <th scope="col" style="width: 20%" class="num">Debit</th>
+            <th scope="col" style="width: 20%" class="num">Credit</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <th scope="row"><a href="{{ url_for('entries.journal', account=r.account_id) }}">{{ r.name }}</a></th>
+            <td class="muted">{{ r.type }}</td>
+            <td class="num">{% if r.debit %}{{ r.debit | money }}{% endif %}</td>
+            <td class="num">{% if r.credit %}{{ r.credit | money }}{% endif %}</td>
+          </tr>
+          {% else %}
+          <tr><td>No posted entries{% if tb.as_of %} on or before {{ tb.as_of }}{% endif %}.</td><td><br></td><td><br></td><td><br></td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Totals</th>
+            <td>{% if tb.is_balanced %}<span class="ok">✓ Balanced</span>{% else %}<span class="error-text">Not balanced</span>{% endif %}</td>
+            <td class="num">{{ tb.total_debit | money }}</td>
+            <td class="num">{{ tb.total_credit | money }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </section>
+  <p class="muted small">Each account's net balance from posted entries, in its debit or credit column. Click an account to see its entries.</p>
+{% endblock %}

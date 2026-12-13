@@ -1,0 +1,28 @@
+<div class="table-scroll">
+  <table class="t">
+    <thead>
+      <tr>
+        <th scope="col" style="width: 8%" class="num">#</th>
+        <th scope="col" style="width: 15%">Date</th>
+        <th scope="col" style="width: 49%">Description</th>
+        <th scope="col" style="width: 12%">Status</th>
+        <th scope="col" style="width: 16%" class="num">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in rows %}
+      <tr>
+        <td class="num muted">{{ e.id }}</td>
+        <td>{{ e.entry_date }}</td>
+        <td>
+          <a href="{{ url_for('entries.detail', entry_id=e.id) }}">{{ e.description }}</a>
+          {% if e.reversed_by_entry_id %}<span class="muted small"> · reversed by #{{ e.reversed_by_entry_id }}</span>{% endif %}
+          {% if e.reverses_entry_id %}<span class="muted small"> · reverses #{{ e.reverses_entry_id }}</span>{% endif %}
+        </td>
+        <td>{% with status = e.status %}{% include "_status_chip.html" %}{% endwith %}</td>
+        <td class="num">{{ e.total_debit | money }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
