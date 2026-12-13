@@ -11,3 +11,11 @@ class LedgerError(Exception):
 
 class InvalidAmountError(LedgerError):
     """An amount is not a valid whole number of minor units (or valid text)."""
+
+
+class InvalidAccountError(LedgerError):
+    """An account name or type is not acceptable (empty, duplicate, unknown type)."""
+
+
+class AccountNotFoundError(LedgerError):
+    """No account has the given id."""

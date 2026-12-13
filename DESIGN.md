@@ -52,7 +52,8 @@ Python, SQLite and pytest, with a command-line tool and a simple local web UI on
 
 CREATE TABLE accounts (
     id          INTEGER PRIMARY KEY,
-    name        TEXT    NOT NULL UNIQUE,
+    name        TEXT    NOT NULL UNIQUE COLLATE NOCASE   -- D1: unique ignoring case
+                CHECK (length(trim(name)) > 0),          -- D2
     type        TEXT    NOT NULL
                 CHECK (type IN ('asset','liability','equity','income','expense')),
     created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
@@ -355,3 +356,14 @@ Tests: `update_draft` refuses posted entries (in Python and through the trigger)
 ### 6.10 Open questions
 
 1. Is **Flask-WTF just for CSRF** OK, or would you prefer a hand-written session token so there's one fewer dependency?
+
+---
+
+## 7. Decision log (decisions made during the build)
+
+The user asked me (2026-12-13) to make build decisions on my own for a 30-minute session and to record each one here for review. **Every row is open to review and can be reversed.**
+
+| # | Slice | Decision | Why | Alternative not taken |
+|---|---|---|---|---|
+| D1 | 2 | Account names are **unique ignoring letter case** (`name ... UNIQUE COLLATE NOCASE`), and `get_account_by_name` ignores case. The spelling you typed is what gets stored. | "Groceries" and "groceries" as two accounts would be confusing, and the CLI refers to accounts by name, so being forgiving about case helps. | Case-sensitive names (SQLite's default) |
+| D2 | 2 | Leading and trailing spaces in account names are trimmed. Empty names are rejected in Python **and** by a database `CHECK (length(trim(name)) > 0)`. | Same "enforce twice" principle as every other rule. | Python-only check |
