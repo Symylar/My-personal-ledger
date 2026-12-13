@@ -1,0 +1,100 @@
+<section class="panel quick-add" aria-labelledby="quick-add-heading">
+  <form method="post" action="{{ url_for('quickadd.add') }}" class="quick-add-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="quick-text" id="quick-add-heading" class="quick-label">Quick add an expense</label>
+    <div class="quick-row">
+      <input id="quick-text" name="text" value="{{ quick.text }}" required maxlength="200" autocomplete="off"
+             placeholder="e.g. uber 230 cash · 1,200 groceries yesterday" {% if not confirm and not posted %}autofocus{% endif %}
+             {% if quick.error %}aria-invalid="true" aria-describedby="quick-error"{% else %}aria-describedby="quick-help"{% endif %}>
+      <button type="submit" class="btn">Add</button>
+    </div>
+    {% if quick.error %}
+      <p class="field-error" id="quick-error" role="alert">{{ quick.error }}</p>
+    {% else %}
+      <p class="small muted" id="quick-help">Amount, what it was, and optionally how you paid (cash, card, upi) and when (yesterday, monday, 01/12).
+        Categories come from <a href="{{ url_for('rules.index') }}">keyword rules</a>.</p>
+    {% endif %}
+  </form>
+
+  {% if confirm %}
+  <form method="post" action="{{ url_for('quickadd.confirm') }}" class="quick-confirm" aria-labelledby="confirm-heading">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="text" value="{{ quick.text }}">
+    <input type="hidden" name="needs_category" value="{{ '1' if confirm.needs_category else '' }}">
+    <input type="hidden" name="needs_paid_from" value="{{ '1' if confirm.needs_paid_from else '' }}">
+    <h2 id="confirm-heading">
+      {% if confirm.needs_category %}Which category is {{ confirm.amount_shown }}{% if confirm.description %} for “{{ confirm.description }}”{% endif %}?
+      {% else %}Where did {{ confirm.amount_shown }} come from?{% endif %}
+    </h2>
+    <p class="small muted">Nothing is posted until you choose.</p>
+    {% if confirm.error %}<p class="field-error" role="alert">{{ confirm.error }}</p>{% endif %}
+    <div class="confirm-fields">
+      <div class="field">
+        <label for="confirm-category">Category</label>
+        <select id="confirm-category" name="category" required {% if confirm.needs_category and not confirm.error %}autofocus{% endif %}>
+          <option value="" disabled {% if not confirm.category %}selected{% endif %}>Choose…</option>
+          {% for a in expense_accounts %}
+          <option value="{{ a.id }}" {% if confirm.category == a.id|string %}selected{% endif %}>{{ a.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="confirm-paid-from">Paid from</label>
+        <select id="confirm-paid-from" name="paid_from" required {% if not confirm.needs_category and not confirm.error %}autofocus{% endif %}>
+          <option value="" disabled {% if not confirm.paid_from %}selected{% endif %}>Choose…</option>
+          {% for a in paid_from_choices %}
+          <option value="{{ a.id }}" {% if confirm.paid_from == a.id|string %}selected{% endif %}>{{ a.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="confirm-amount">Amount (₹)</label>
+        <input id="confirm-amount" name="amount" value="{{ confirm.amount }}" required inputmode="decimal" class="amount-input">
+      </div>
+      <div class="field">
+        <label for="confirm-date">Date</label>
+        <input id="confirm-date" name="date" type="date" value="{{ confirm.date }}" required>
+      </div>
+      <div class="field grow">
+        <label for="confirm-description">Description</label>
+        <input id="confirm-description" name="description" value="{{ confirm.description }}" maxlength="200">
+      </div>
+    </div>
+    {% if confirm.needs_category %}
+    <div class="remember">
+      <label class="check"><input type="checkbox" name="remember" value="1" {% if confirm.remember %}checked{% endif %}> Remember</label>
+      <label for="confirm-keyword" class="visually-hidden">Keyword to remember</label>
+      <input id="confirm-keyword" name="keyword" value="{{ confirm.keyword }}" maxlength="60" autocomplete="off" placeholder="keyword">
+      <span class="small muted">as a keyword for this category, so next time it's automatic.</span>
+    </div>
+    {% endif %}
+    <div class="form-actions">
+      <button type="submit" class="btn">Post expense</button>
+      <a class="btn btn-secondary" href="{{ url_for('dashboard.index') }}">Cancel</a>
+    </div>
+  </form>
+  {% endif %}
+
+  {% if posted %}
+  <div class="posted-card" role="status" aria-labelledby="posted-heading">
+    <div>
+      <p class="posted-title" id="posted-heading">
+        {% if posted.entry.reversed_by_entry_id %}Reversed{% else %}Posted{% endif %}
+        <strong>{{ posted.entry.total_debit | money }}</strong>
+        · {{ posted.categories }} <span class="muted">←</span> {{ posted.paid_from }}
+      </p>
+      <p class="small muted">{{ posted.entry.entry_date }} · “{{ posted.entry.description }}” ·
+        <a href="{{ url_for('entries.detail', entry_id=posted.entry.id) }}">entry #{{ posted.entry.id }}</a>
+        {% if posted.entry.reversed_by_entry_id %} · reversed by
+          <a href="{{ url_for('entries.detail', entry_id=posted.entry.reversed_by_entry_id) }}">#{{ posted.entry.reversed_by_entry_id }}</a>{% endif %}
+      </p>
+    </div>
+    {% if not posted.entry.reversed_by_entry_id %}
+    <form method="post" action="{{ url_for('quickadd.reverse', entry_id=posted.entry.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-secondary" aria-label="Reverse entry #{{ posted.entry.id }}">Reverse</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>

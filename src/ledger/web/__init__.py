@@ -44,7 +44,7 @@ def create_app(config: dict | None = None) -> Flask:
     register_filters(app)
     register_error_handlers(app)
 
-    from ledger.web.routes import accounts, dashboard, entries, reports, rules, settings
+    from ledger.web.routes import accounts, dashboard, entries, quickadd, reports, rules, settings
 
     app.register_blueprint(dashboard.bp)
     app.register_blueprint(accounts.bp)
@@ -52,6 +52,7 @@ def create_app(config: dict | None = None) -> Flask:
     app.register_blueprint(reports.bp)
     app.register_blueprint(rules.bp)
     app.register_blueprint(settings.bp)
+    app.register_blueprint(quickadd.bp)
 
     @app.cli.command("init-db")
     @click.option("--seed", is_flag=True, help="Add the starter chart of accounts.")

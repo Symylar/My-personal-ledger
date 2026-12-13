@@ -110,3 +110,18 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .keyword-delete { font: inherit; font-size: 16px; line-height: 1; width: 32px; height: 32px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
 .keyword-delete:hover { background: var(--error-bg); color: var(--error); }
 .panel-text { padding: 8px 20px 0; margin: 0; max-width: 72ch; }
+.quick-add { padding: 20px; overflow: visible; }
+.quick-label { display: block; font-size: 18px; font-weight: 600; color: var(--ink); margin-bottom: 10px; }
+.quick-row { display: flex; gap: 12px; }
+.quick-row input { flex: 1; font-size: 17px; min-height: 52px; }
+.quick-row .btn { min-height: 52px; padding: 0 28px; }
+.quick-add-form p { margin: 8px 0 0; }
+.quick-confirm { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
+.quick-confirm h2 { padding: 0; font-size: 18px; }
+.quick-confirm > p { margin: 4px 0 12px; }
+.confirm-fields { display: flex; flex-wrap: wrap; gap: 12px 16px; }
+.amount-input { width: 140px; text-align: right; }
+.remember { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }
+.posted-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; padding: 14px 16px; background: #E8F3F1; border: 1px solid #B9DAD5; border-radius: 10px; }
+.posted-card p { margin: 0; }
+.posted-title { font-size: 16px; }

@@ -6,6 +6,8 @@
     <p class="muted">Posted entries only</p>
   </div>
 
+  {% include "_quick_add.html" %}
+
   <dl class="stats">
     {% for type, label in [('asset', 'Assets'), ('liability', 'Liabilities'), ('equity', 'Equity'), ('income', 'Income'), ('expense', 'Expenses')] %}
     <div class="card"><dt>{{ label }}</dt><dd>{{ totals[type] | money }}</dd></div>
