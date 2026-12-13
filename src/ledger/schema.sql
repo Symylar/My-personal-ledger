@@ -88,3 +88,12 @@ WHEN (SELECT status FROM journal_entries WHERE id = OLD.entry_id) = 'posted'
 BEGIN
     SELECT RAISE(ABORT, 'lines of posted entries cannot be changed');
 END;
+
+-- Changing an account's type after it has lines would rewrite past reports.
+CREATE TRIGGER IF NOT EXISTS account_type_frozen
+BEFORE UPDATE OF type ON accounts
+WHEN NEW.type <> OLD.type
+ AND EXISTS (SELECT 1 FROM journal_lines WHERE account_id = OLD.id)
+BEGIN
+    SELECT RAISE(ABORT, 'account type cannot change once the account has lines');
+END;
