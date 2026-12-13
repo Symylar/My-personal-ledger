@@ -77,10 +77,11 @@ def test_delete_draft_lands_on_journal(client, books):
 
 # --- Dashboard ---------------------------------------------------------------
 
-def test_dashboard_totals_match_reports(client, books):
+def test_accounts_page_totals_match_reports(client, books):
+    # The totals by type and the books-balance check moved from the dashboard to Books > Accounts.
     conn, _, _ = books
     t = totals_by_type(conn)
-    html = client.get("/").get_data(as_text=True)
+    html = client.get("/accounts").get_data(as_text=True)
     assert "<dt>Assets</dt><dd>₹9,200.00</dd>" in html and t["asset"] == 920000
     assert "<dt>Income</dt><dd>₹4,200.00</dd>" in html
     assert "<dt>Expenses</dt><dd>₹0.00</dd>" in html  # groceries reversed; draft not counted
@@ -133,3 +134,8 @@ def test_nav_has_every_page(client):
 @pytest.mark.parametrize("path", ["/", "/accounts", "/entries", "/entries/new", "/reports/trial-balance"])
 def test_every_page_returns_200(client, path):
     assert client.get(path).status_code == 200
+
+
+def test_dashboard_no_longer_shows_type_totals(client, books):
+    html = client.get("/").get_data(as_text=True)
+    assert "<dt>Assets</dt>" not in html and "The books balance" not in html

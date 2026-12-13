@@ -3,36 +3,50 @@
 {% block content %}
   <div class="page-head">
     <h1>Dashboard</h1>
-    <p class="muted">Posted entries only</p>
   </div>
 
   {% include "_quick_add.html" %}
 
-  <dl class="stats">
-    {% for type, label in [('asset', 'Assets'), ('liability', 'Liabilities'), ('equity', 'Equity'), ('income', 'Income'), ('expense', 'Expenses')] %}
-    <div class="card"><dt>{{ label }}</dt><dd>{{ totals[type] | money }}</dd></div>
-    {% endfor %}
-  </dl>
+  <section class="panel" aria-labelledby="month-heading">
+    <div class="panel-head">
+      <h2 id="month-heading">Spent in {{ month_name }}</h2>
+      <a href="{{ url_for('spending.summary') }}">Full breakdown</a>
+    </div>
+    <div class="month-spend">
+      <div class="month-total">
+        <p class="hero-number">{{ month.total | money }}</p>
+        <p class="muted">
+          {% with change = month.change, percent = month.percent %}{% include "_change.html" %}{% endwith %}
+          against {{ previous_name }} ({{ month.previous_total | money }})
+        </p>
+      </div>
+      {% set top = month.rows | selectattr('amount', 'gt', 0) | list %}
+      {% if top %}
+      <table class="t top-categories">
+        <caption class="visually-hidden">Top categories in {{ month_name }}</caption>
+        <tbody>
+          {% for r in top[:5] %}
+          <tr>
+            <th scope="row"><a href="{{ url_for('entries.journal', account=r.account_id) }}">{{ r.name }}</a></th>
+            <td class="num">{{ r.amount | money }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">Nothing spent yet this month.</p>
+      {% endif %}
+    </div>
+  </section>
 
+  {% if draft_count %}
   <div class="banners">
-    {% if difference == 0 %}
-    <div class="banner banner-ok" role="status">
-      <strong>The books balance</strong>
-      <span>Assets {{ totals.asset | money }} = Liabilities {{ totals.liability | money }} + Equity {{ totals.equity | money }} + (Income {{ totals.income | money }} − Expenses {{ totals.expense | money }})</span>
-    </div>
-    {% else %}
-    <div class="banner banner-error" role="alert">
-      <strong>The books don't balance (off by {{ difference | abs | money }})</strong>
-      <span>This shouldn't be possible. Please report it as a bug.</span>
-    </div>
-    {% endif %}
-    {% if draft_count %}
     <a class="banner banner-draft" href="{{ url_for('entries.journal', status='draft') }}">
       <strong>{{ draft_count }} draft{{ '' if draft_count == 1 else 's' }} waiting to be posted</strong>
       <span>Drafts don't count toward balances. Review them →</span>
     </a>
-    {% endif %}
   </div>
+  {% endif %}
 
   <section class="panel">
     <div class="panel-head">
@@ -42,8 +56,9 @@
     {% if recent %}
       {% with rows = recent %}{% include "_entry_rows.html" %}{% endwith %}
     {% else %}
-      <p class="empty">No entries yet. <a href="{{ url_for('entries.new') }}">Record your first entry</a>.
-        Tip: start by moving your current balances in, e.g. debit Checking, credit Opening Balance.</p>
+      <p class="empty">No entries yet. Type an expense above, like “uber 230 cash”.
+        To bring in your current balances, <a href="{{ url_for('entries.new') }}">record an entry</a>
+        that debits Checking and credits Opening Balance.</p>
     {% endif %}
   </section>
 {% endblock %}

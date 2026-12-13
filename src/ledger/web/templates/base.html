@@ -10,22 +10,21 @@
   <header class="site-header">
     <nav class="nav" aria-label="Main">
       <a class="brand" href="{{ url_for('dashboard.index') }}">Ledger</a>
-      <a href="{{ url_for('dashboard.index') }}"
-         {% if request.endpoint == 'dashboard.index' %}aria-current="page"{% endif %}>Dashboard</a>
-      <a href="{{ url_for('spending.summary') }}"
-         {% if request.endpoint == 'spending.summary' %}aria-current="page"{% endif %}>Spending</a>
-      <a href="{{ url_for('spending.history') }}"
-         {% if request.endpoint == 'spending.history' %}aria-current="page"{% endif %}>History</a>
-      <a href="{{ url_for('accounts.index') }}"
-         {% if request.endpoint and request.endpoint.startswith('accounts.') %}aria-current="page"{% endif %}>Accounts</a>
-      <a href="{{ url_for('entries.journal') }}"
-         {% if request.endpoint == 'entries.journal' %}aria-current="page"{% endif %}>Journal</a>
-      <a href="{{ url_for('reports.trial_balance_page') }}"
-         {% if request.endpoint == 'reports.trial_balance_page' %}aria-current="page"{% endif %}>Trial balance</a>
-      <a href="{{ url_for('rules.index') }}"
-         {% if request.endpoint and request.endpoint.startswith('rules.') %}aria-current="page"{% endif %}>Rules</a>
-      <a href="{{ url_for('settings.index') }}"
-         {% if request.endpoint and request.endpoint.startswith('settings.') %}aria-current="page"{% endif %}>Settings</a>
+      {% set ep = request.endpoint or '' %}
+      <a href="{{ url_for('dashboard.index') }}"{% if ep == 'dashboard.index' %} aria-current="page"{% endif %}>Dashboard</a>
+      <a href="{{ url_for('spending.summary') }}"{% if ep == 'spending.summary' %} aria-current="page"{% endif %}>Spending</a>
+      <a href="{{ url_for('spending.history') }}"{% if ep == 'spending.history' %} aria-current="page"{% endif %}>History</a>
+      <a href="{{ url_for('rules.index') }}"{% if ep.startswith('rules.') %} aria-current="page"{% endif %}>Rules</a>
+      <a href="{{ url_for('settings.index') }}"{% if ep.startswith('settings.') %} aria-current="page"{% endif %}>Settings</a>
+      {% set in_books = ep.startswith('accounts.') or ep.startswith('entries.') or ep.startswith('reports.') %}
+      <details class="nav-menu">
+        <summary{% if in_books %} class="is-current"{% endif %}>Books</summary>
+        <div class="nav-menu-list">
+          <a href="{{ url_for('accounts.index') }}"{% if ep.startswith('accounts.') %} aria-current="page"{% endif %}>Accounts</a>
+          <a href="{{ url_for('entries.journal') }}"{% if ep == 'entries.journal' %} aria-current="page"{% endif %}>Journal</a>
+          <a href="{{ url_for('reports.trial_balance_page') }}"{% if ep == 'reports.trial_balance_page' %} aria-current="page"{% endif %}>Trial balance</a>
+        </div>
+      </details>
       <a class="btn nav-cta" href="{{ url_for('entries.new') }}">New entry</a>
     </nav>
   </header>

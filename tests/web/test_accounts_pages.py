@@ -57,4 +57,5 @@ def test_empty_name_shows_error(client):
 
 def test_nav_marks_accounts_current(client):
     html = client.get("/accounts").get_data(as_text=True)
-    assert 'href="/accounts"\n         aria-current="page"' in html
+    assert 'href="/accounts" aria-current="page"' in html
+    assert '<summary class="is-current">Books</summary>' in html  # under the Books menu

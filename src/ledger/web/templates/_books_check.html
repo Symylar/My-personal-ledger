@@ -1,0 +1,18 @@
+  <dl class="stats">
+    {% for type, label in [('asset', 'Assets'), ('liability', 'Liabilities'), ('equity', 'Equity'), ('income', 'Income'), ('expense', 'Expenses')] %}
+    <div class="card"><dt>{{ label }}</dt><dd>{{ totals[type] | money }}</dd></div>
+    {% endfor %}
+  </dl>
+  <div class="banners">
+    {% if difference == 0 %}
+    <div class="banner banner-ok" role="status">
+      <strong>The books balance</strong>
+      <span>Assets {{ totals.asset | money }} = Liabilities {{ totals.liability | money }} + Equity {{ totals.equity | money }} + (Income {{ totals.income | money }} − Expenses {{ totals.expense | money }})</span>
+    </div>
+    {% else %}
+    <div class="banner banner-error" role="alert">
+      <strong>The books don't balance (off by {{ difference | abs | money }})</strong>
+      <span>This shouldn't be possible. Please report it as a bug.</span>
+    </div>
+    {% endif %}
+  </div>
