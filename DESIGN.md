@@ -644,7 +644,7 @@ A default **"received into"** account, separate from "paid from". It must be an 
 ### 10.6 Reports
 
 - **Income** for an income account is `credit − debit` on posted lines, the mirror of spend (§9.8).
-- **Monthly summary:** income per income account, total income, total spend and **net** (income − spend), alongside the existing spend table and its change against last month.
+- **Monthly summary:** the three figures (income, spent, net) at the top, then **one statement table** with one header row: an Income section with its total, a Spending section with its total, and Net (income − spend) as the last row. Each row shows this month, last month and the change.
 - **History:** each month shows income beside spend. The chart has two bars per month (income and spend, two colours, with a legend), and the table gains Income and Net rows.
 
 ### 10.7 Slices
@@ -679,6 +679,7 @@ Each slice is one commit with its own tests, and the full suite passed after eve
 | D98 | 33 | The monthly page is now "Monthly summary" (nav: **Summary**), and the history page is "History". The URLs are unchanged. For income and net, **up is green** (`good_up`); spend keeps up-is-red (D83). | The pages show more than spending now; colour follows meaning. | Keep "Spending" |
 | D99 | 34 | The history chart uses categorical slots 1 and 2 of the dataviz reference palette (blue `#2a78d6` income, orange `#eb6834` spend), checked with its validator. The app's accent failed its chroma check as a series colour. The legend names both series and shows the latest month's values; the old single value label is gone because two labels would collide. | Two series need two distinguishable colours and a legend. | Accent plus a tint |
 | D100 | fix | With no received-into setting, quick add uses the **paid-from default if it's an asset** (e.g. Bank), via `effective_received_into`. A credit-card default is never used for income. Settings shows this as "Same as paid from (Bank)". | Ledgers made before income existed have only a paid-from default, so an income rule like `cut` → Interest asked for an account every time instead of posting. | Ask every time until the setting is chosen |
+| D109 | change | The monthly summary's separate Spending and Income cards became **one statement**: Income, Total income, Spending, Total spending, then Net. A section with nothing in it says so in a row, and its total still shows ₹0.00. | Reads like an income statement, top to bottom, with one set of column headings. | Two tables |
 
 ## 11. Login (extension)
 

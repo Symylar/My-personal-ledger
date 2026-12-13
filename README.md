@@ -97,7 +97,7 @@ Then open http://127.0.0.1:5000. It's only reachable from your own computer and 
   If a keyword matches, the entry is posted straight away and a card shows it (income or expense), with a one-click **Reverse**. If nothing matches (say `300 haircut`), nothing is posted yet: say whether it's **income or an expense**, pick the category, and tick **Remember** to save "haircut" as a rule for next time.
 
   Money words pick the account: `cash`, `savings`, `gift card`, `upi`/`bank` (Checking), and for expenses `card` (Credit Card). Income always goes into an asset account, so "salary 85,000 card" is refused.
-- **Summary:** for a month, income per income account, spend per category, the totals, the **net** (income − spend), and the change against last month.
+- **Summary:** a month's income, spend and **net** (income − spend) at the top, then one statement: income per income account and its total, spend per category and its total, and the net, each against last month.
 - **History:** the last 12 months as a chart with income and spend side by side, plus category-by-month tables for spend and income, with Income and Net rows.
 - **Rules:** keyword → category rules, for expenses or income. Add or delete your own, or click **Add starter rules** for 156 expense keywords with Indian merchants (Swiggy, Zomato, Blinkit, Zepto, Uber, Ola, Jio, Airtel, Amazon, Flipkart and more) and 13 income keywords (salary, payroll, bonus, gift, shagun, interest and more).
 - **Settings:** the default "paid from" account for expenses and the default "received into" account for income. If you leave "received into" unset, income goes to your paid-from account when that's an asset (a bank or cash account). Money words in the sentence override both.

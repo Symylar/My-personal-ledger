@@ -22,58 +22,20 @@
       <p class="small muted card-note">{{ previous_label }}: {{ s.previous_net | money }}</p></div>
   </dl>
 
-  <section class="panel" style="margin-top: 20px" aria-labelledby="spend-heading">
-    <div class="panel-head"><h2 id="spend-heading">Spending</h2></div>
-    {% if s.rows %}
+  <section class="panel" style="margin-top: 20px" aria-labelledby="statement-heading">
+    <div class="panel-head"><h2 id="statement-heading">Statement</h2></div>
     <div class="table-scroll">
-      <table class="t">
+      <table class="t statement">
         <thead>
           <tr>
-            <th scope="col" style="width: 34%">Category</th>
+            <th scope="col" style="width: 34%">Account</th>
             <th scope="col" style="width: 20%" class="num">{{ label }}</th>
             <th scope="col" style="width: 20%" class="num">{{ previous_label }}</th>
             <th scope="col" style="width: 26%" class="num">Change</th>
           </tr>
         </thead>
-        <tbody>
-          {% for r in s.rows %}
-          <tr>
-            <th scope="row"><a href="{{ url_for('entries.journal', account=r.account_id) }}">{{ r.name }}</a></th>
-            <td class="num">{{ r.amount | money }}</td>
-            <td class="num muted">{{ r.previous | money }}</td>
-            <td class="num">{% with change = r.change, percent = r.percent %}{% include "_change.html" %}{% endwith %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row">Total</th>
-            <td class="num">{{ s.total | money }}</td>
-            <td class="num">{{ s.previous_total | money }}</td>
-            <td class="num">{% with change = s.change, percent = s.percent %}{% include "_change.html" %}{% endwith %}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-    {% else %}
-      <p class="empty">No spending in {{ label }} or {{ previous_label }}. Add an expense from the <a href="{{ url_for('dashboard.index') }}">dashboard</a>.</p>
-    {% endif %}
-  </section>
-
-  <section class="panel" aria-labelledby="income-heading">
-    <div class="panel-head"><h2 id="income-heading">Income</h2></div>
-    {% if s.income_rows %}
-    <div class="table-scroll">
-      <table class="t income-table">
-        <thead>
-          <tr>
-            <th scope="col" style="width: 34%">Income account</th>
-            <th scope="col" style="width: 20%" class="num">{{ label }}</th>
-            <th scope="col" style="width: 20%" class="num">{{ previous_label }}</th>
-            <th scope="col" style="width: 26%" class="num">Change</th>
-          </tr>
-        </thead>
-        <tbody>
+        <tbody class="statement-income">
+          <tr class="section-head"><th scope="rowgroup" colspan="4" id="income-heading">Income</th></tr>
           {% for r in s.income_rows %}
           <tr>
             <th scope="row"><a href="{{ url_for('entries.journal', account=r.account_id) }}">{{ r.name }}</a></th>
@@ -81,15 +43,36 @@
             <td class="num muted">{{ r.previous | money }}</td>
             <td class="num">{% with change = r.change, percent = r.percent, good_up = true %}{% include "_change.html" %}{% endwith %}</td>
           </tr>
+          {% else %}
+          <tr><td colspan="4" class="muted section-empty">No income in {{ label }} or {{ previous_label }}. Add it from the <a href="{{ url_for('dashboard.index') }}">dashboard</a>, like “salary 85,000”.</td></tr>
           {% endfor %}
-        </tbody>
-        <tfoot>
-          <tr>
+          <tr class="total-row">
             <th scope="row">Total income</th>
             <td class="num">{{ s.income_total | money }}</td>
             <td class="num">{{ s.previous_income_total | money }}</td>
             <td class="num">{% with change = s.income_change, percent = none, good_up = true %}{% include "_change.html" %}{% endwith %}</td>
           </tr>
+        </tbody>
+        <tbody class="statement-spend">
+          <tr class="section-head"><th scope="rowgroup" colspan="4" id="spend-heading">Spending</th></tr>
+          {% for r in s.rows %}
+          <tr>
+            <th scope="row"><a href="{{ url_for('entries.journal', account=r.account_id) }}">{{ r.name }}</a></th>
+            <td class="num">{{ r.amount | money }}</td>
+            <td class="num muted">{{ r.previous | money }}</td>
+            <td class="num">{% with change = r.change, percent = r.percent %}{% include "_change.html" %}{% endwith %}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" class="muted section-empty">No spending in {{ label }} or {{ previous_label }}. Add an expense from the <a href="{{ url_for('dashboard.index') }}">dashboard</a>.</td></tr>
+          {% endfor %}
+          <tr class="total-row">
+            <th scope="row">Total spending</th>
+            <td class="num">{{ s.total | money }}</td>
+            <td class="num">{{ s.previous_total | money }}</td>
+            <td class="num">{% with change = s.change, percent = s.percent %}{% include "_change.html" %}{% endwith %}</td>
+          </tr>
+        </tbody>
+        <tfoot>
           <tr class="net-row">
             <th scope="row">Net (income − spend)</th>
             <td class="num{% if s.net < 0 %} net-negative{% endif %}">{{ s.net | money }}</td>
@@ -99,9 +82,6 @@
         </tfoot>
       </table>
     </div>
-    {% else %}
-      <p class="empty">No income in {{ label }} or {{ previous_label }}. Add it from the <a href="{{ url_for('dashboard.index') }}">dashboard</a>, like “salary 85,000”.</p>
-    {% endif %}
   </section>
   <p class="muted small">Posted entries only. Spend is net of refunds and reversals (credits to expense accounts); income is net of debits to income accounts. A reversal counts in the month it was made.</p>
 {% endblock %}
