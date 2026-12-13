@@ -401,3 +401,11 @@ The user asked me (2026-12-13) to make build decisions on my own for a 30-minute
 | D34 | 10 | Output never crashes on characters the console can't show. Error messages swap `≠` for `!=` on consoles that can't display it (Windows pipes use cp1252). | Found during a real smoke run: piped output showed `?`. | Plain-ASCII messages everywhere |
 | D35 | 10 | The CLI catches `LedgerError` (exit 1, one line on stderr) and `sqlite3.DatabaseError` (exit 1, "database problem: ..."). No tracebacks for expected errors. | Clean messages for people, and the trigger backstop still gives a readable error. | Let unexpected database errors raise |
 | D36 | 10 | Also runnable as `python -m ledger`. The `ledger` command is installed with `pip install -e .`. | Works without the console script on PATH. | Console script only |
+
+### Notes for review
+
+- **What to look at first:** D1 (case-insensitive names), D17 (a reversal can be reversed), D22 (account type freezes once used, even by a draft), D29–D30 (CLI behaviour). These are the ones most likely to differ from what you'd choose.
+- **Additions beyond the approved design:** `entry_insert_as_draft` (already noted in §2), the account-name `CHECK` (D2), `normal_balance()` exposed as a helper in `reports`, `python -m ledger` (D36).
+- **Branch `wip/slices-2-3`** holds the early, unreviewed versions of slices 2–3 from before the one-slice-at-a-time rule. Everything useful from it is now on `backend`, so it can be deleted.
+- **Next up:** slice 11 (optional property test) and the web UI, slices 12–18. The web UI needs one decision from you first (§6.10: Flask-WTF vs a hand-written CSRF token). I'll stop again before starting either.
+- **Try it:** `.venv\Scripts\ledger init --seed`, then `ledger entry add --desc "Groceries" --debit Groceries 54.20 --credit Checking 54.20`, `ledger journal`, `ledger trial-balance`. Run the tests with `.venv\Scripts\python -m pytest`.
