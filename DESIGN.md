@@ -587,3 +587,72 @@ Each slice is one commit with its own tests, and the full suite passed after eve
 | D85 | 26 | History ends at this month by default, with Earlier/Later links in 12-month steps. The category table lists categories × months, with totals. | Matches "last 12 months"; you can still look further back. | A date-range picker |
 | D86 | 27 | The dashboard's type totals and "books balance" check (D58) **moved to Books › Accounts** rather than being dropped. The drafts banner stays on the dashboard. | The dashboard is now about spending; the accounting check is still one click away. | Remove them |
 
+
+---
+
+## 10. Income recording (extension)
+
+Quick add records money **coming in** as well as going out. As in §9, nothing in the core changes: the core files (including `seed.py`) are untouched, and every income entry is an ordinary posted entry made by `record_entry`.
+
+### 10.1 What an income entry is
+
+"Got ₹5,000 gift from uncle in cash" becomes one posted entry:
+
+| Account | Debit | Credit |
+|---|---:|---:|
+| Cash (asset): the "received into" account | 5,000.00 | |
+| Gifts Received (income) | | 5,000.00 |
+
+### 10.2 Accounts
+
+Two more starter accounts: **Gifts Received** (income) and **Gift Card** (asset). They're added by `expenses.starter.seed_tracker_accounts`, which calls the core's `create_account`. It's idempotent and skips names that already exist, like D3. `ledger init --seed`, `init-db --seed` and the Rules page's "Add starter rules" button all run it, so an existing ledger gets them in one click.
+
+### 10.3 Keyword rules
+
+A rule may now point at an **income** account as well as an expense account. The triggers are replaced to allow both (they're dropped and recreated, so existing ledgers pick up the change). An account used by a rule must stay an expense or income account. New starter rules:
+
+- salary, payroll, bonus, stipend → Salary
+- gift, gifted, shagun → Gifts Received ("gift" moves from Other Expenses)
+- interest, fd interest → Interest
+- cashback, dividend → Other Income
+
+The Rules page groups income rules separately, and its category list has an Expenses group and an Income group.
+
+### 10.4 Settings
+
+A default **"received into"** account, separate from "paid from". It must be an **asset** account (Python check plus trigger). It's stored in its own one-row table, `income_settings`, so no existing table is altered. `init --seed` sets it to Checking if nothing is set yet.
+
+### 10.5 Quick add
+
+- The parser takes the income account ids as well as the rules. If the winning keyword points at an income account, the result is **income**: debit the received-into account, credit the income account (`record_income`, through `record_entry`).
+- **Money words** pick the account for either direction. New ones: `savings` → Savings and `gift card` → Gift Card. Income needs an asset account, so `card` (Credit Card) can't receive income, and quick add says so. `gift card` also works as a paid-from source for expenses.
+- New filler words, trimmed from the ends of the description: got, received, credited, earned, into.
+- **A keyword inside a money phrase** (`gift` in `gift card`) is used only when no other keyword matches. So `dinner 600 gift card` is Dining Out paid from Gift Card, and `gift card 2,000 from Priya` is Gifts Received into Gift Card. In that case the phrase stays in the description.
+
+| Input | Kind | Amount | Category | Account | Description |
+|---|---|---|---|---|---|
+| `salary 85,000` | income | 85,000.00 | Salary | default received-into | Salary |
+| `got 5,000 gift from uncle in cash` | income | 5,000.00 | Gifts Received | Cash | Gift from uncle |
+| `gift card 2,000 from Priya` | income | 2,000.00 | Gifts Received | Gift Card | Gift card from Priya |
+| `dinner 600 gift card` | expense | 600.00 | Dining Out | Gift Card | Dinner |
+
+- **Posted card:** the same as for expenses, labelled income or expense, with the one-click Reverse.
+- **No keyword:** nothing is posted. The panel first asks **"Income or expense?"** (two buttons, no JavaScript), then the category of that kind and the paid-from or received-into account. "Remember" saves the word as a rule, in the same transaction as the entry.
+
+### 10.6 Reports
+
+- **Income** for an income account is `credit − debit` on posted lines, the mirror of spend (§9.8).
+- **Monthly summary:** income per income account, total income, total spend and **net** (income − spend), alongside the existing spend table and its change against last month.
+- **History:** each month shows income beside spend. The chart has two bars per month (income and spend, two colours, with a legend), and the table gains Income and Net rows.
+
+### 10.7 Slices
+
+| # | Slice |
+|---|---|
+| 28 | Starter accounts: Gifts Received, Gift Card |
+| 29 | Income keyword rules: triggers, starter rules, Rules page |
+| 30 | Received-into setting: table, functions, Settings page |
+| 31 | Parser: income, money words, keyword inside a money phrase; `record_income` |
+| 32 | Quick add on the dashboard: income posting, "income or expense?" flow |
+| 33 | Monthly summary: income, net |
+| 34 | History: income beside spend |
