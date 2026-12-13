@@ -17,7 +17,9 @@ def db_path(tmp_path):
 
 @pytest.fixture
 def app(db_path):
-    return create_app({"TESTING": True, "DATABASE": str(db_path), "SECRET_KEY": "test"})
+    return create_app(
+        {"TESTING": True, "DATABASE": str(db_path), "SECRET_KEY": "test", "WTF_CSRF_ENABLED": False}
+    )
 
 
 @pytest.fixture

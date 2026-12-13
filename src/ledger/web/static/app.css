@@ -26,3 +26,4 @@ h1 { margin: 0 0 8px; font-size: 32px; }
 .flash-error { background: var(--error-bg); border-color: #F5C2BC; color: var(--error); }
 pre, code { font-family: ui-monospace, Consolas, monospace; }
 pre { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; overflow-x: auto; }
+.error-text { color: var(--error); }

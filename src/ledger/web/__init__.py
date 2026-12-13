@@ -10,10 +10,14 @@ from pathlib import Path
 
 import click
 from flask import Flask
+from flask_wtf.csrf import CSRFProtect
 
 from ledger.db import DEFAULT_DB
 from ledger.web import db as web_db
+from ledger.web.errors import register_error_handlers
 from ledger.web.filters import register_filters
+
+csrf = CSRFProtect()
 
 
 def _secret_key_for(database: str) -> str:
@@ -35,8 +39,10 @@ def create_app(config: dict | None = None) -> Flask:
     if not app.config.get("SECRET_KEY"):
         app.config["SECRET_KEY"] = _secret_key_for(app.config["DATABASE"])
 
+    csrf.init_app(app)  # every POST needs a valid token
     web_db.init_app(app)
     register_filters(app)
+    register_error_handlers(app)
 
     from ledger.web.routes import dashboard
 
