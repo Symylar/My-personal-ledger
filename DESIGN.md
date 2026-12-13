@@ -11,6 +11,7 @@ This document describes **what was built**. The decisions made along the way, an
 | Web app (§6) | Built. Branch `main` |
 | Expense tracker (§9) | Built (slices 19–27). Branch `main` |
 | Income recording (§10) | Built (slices 28–34). Branch `main` |
+| Login (§11) | Designed; being built in slices 35–38 |
 | Tests | 845, all passing (`python -m pytest`) |
 
 ---
@@ -678,3 +679,62 @@ Each slice is one commit with its own tests, and the full suite passed after eve
 | D98 | 33 | The monthly page is now "Monthly summary" (nav: **Summary**), and the history page is "History". The URLs are unchanged. For income and net, **up is green** (`good_up`); spend keeps up-is-red (D83). | The pages show more than spending now; colour follows meaning. | Keep "Spending" |
 | D99 | 34 | The history chart uses categorical slots 1 and 2 of the dataviz reference palette (blue `#2a78d6` income, orange `#eb6834` spend), checked with its validator. The app's accent failed its chroma check as a series colour. The legend names both series and shows the latest month's values; the old single value label is gone because two labels would collide. | Two series need two distinguishable colours and a legend. | Accent plus a tint |
 | D100 | fix | With no received-into setting, quick add uses the **paid-from default if it's an asset** (e.g. Bank), via `effective_received_into`. A credit-card default is never used for income. Settings shows this as "Same as paid from (Bank)". | Ledgers made before income existed have only a paid-from default, so an income rule like `cut` → Interest asked for an account every time instead of posting. | Ask every time until the setting is chosen |
+
+## 11. Login (extension)
+
+The web app asks you to sign in. As in §9 and §10, the core files are untouched: the users table and its code live in a new package, `src/ledger/auth/`.
+
+### 11.1 Users table
+
+| Column | Type | Rule |
+|---|---|---|
+| `id` | INTEGER PRIMARY KEY | |
+| `username` | TEXT NOT NULL UNIQUE **COLLATE NOCASE** | 1–64 characters: letters, digits, `.` `_` `-` `@`. A name in capitals and the same name in lower case are one user |
+| `password_hash` | TEXT NOT NULL | Only a salted hash from `werkzeug.security.generate_password_hash` (scrypt by default). A `CHECK` requires the `method$salt$hash` shape as a backstop |
+| `created_at` | TEXT NOT NULL | UTC timestamp, set by the database |
+
+The plain password is never stored, logged, printed or put in the session.
+
+### 11.2 Library (`src/ledger/auth/`)
+
+| Function | Does |
+|---|---|
+| `init_auth_schema(conn)` | Creates the table. Safe to run again; `ledger init` and the web app's first request run it |
+| `create_user(conn, username, password)` | Checks the username and password (at least 8 characters), hashes, inserts. A duplicate name, in any case, is refused |
+| `authenticate(conn, username, password)` | Returns the `User`, or `None`. An unknown name still runs one hash check, so both failures take about as long |
+| `get_user(conn, id)`, `count_users(conn)` | Lookups for the session and the login page |
+
+### 11.3 Adding a user
+
+`ledger user add USERNAME` asks for the password twice with `getpass` (nothing is echoed). It refuses a mismatch, a short password or a name that's taken. There is no sign-up page and no default user, so no username or password appears in the code, seed data, tests or docs. Tests make up random passwords at run time.
+
+### 11.4 Web
+
+- **`/login`** (GET, POST): header "Aspire Personal Finance", username, password and a Sign in button, in the existing card and form styles. The form keeps its CSRF token.
+- **Wrong name or wrong password:** the same message, "Incorrect username or password.", with HTTP 401. The username you typed is kept; the password isn't.
+- **Every other page** needs a signed-in session. Without one, it redirects (302) to `/login?next=<the page>`. After signing in you go back there; `next` is only followed if it's a path on this site. Static files (the stylesheet) are open.
+- **Session:** on sign-in it's cleared and then holds only the user id. Each request checks that user still exists. The cookie is `HttpOnly` and `SameSite=Lax`, signed with the existing git-ignored secret key file, and ends when the browser closes.
+- **Sign out:** a link-styled button in the navigation, sent as a POST with the CSRF token, so another site can't sign you out. It clears the session and goes to `/login`.
+- **No users yet:** the login page says to run `ledger user add USERNAME`.
+
+### 11.5 Slices
+
+| # | Slice |
+|---|---|
+| 35 | Users table and `ledger.auth` library |
+| 36 | `ledger user add USERNAME` |
+| 37 | Login page, session and sign-out route |
+| 38 | Every page requires sign-in; sign-out link in the navigation |
+
+### 11.6 Decisions
+
+| # | Slice | Decision | Why | Alternative not taken |
+|---|---|---|---|---|
+| D101 | 35 | Users live in the ledger file, in a new `ledger.auth` package with its own `schema.sql`. | One file to back up; the core stays untouched (D64). | A separate users database |
+| D102 | 35 | Case-insensitive uniqueness by `COLLATE NOCASE`, and the name is stored as typed (trimmed). | You can sign in whatever the capitals, and two users can't differ only by case. | Lowercase every name |
+| D103 | 35 | Passwords need at least 8 characters, nothing more. | A local app; a length floor stops accidents without rules that push people to write passwords down. | Character-class rules |
+| D104 | 37 | One generic failure message, and a hash check even for unknown names. | Neither the message nor the timing says which part was wrong. | "No such user" |
+| D105 | 37 | Sign-out is a POST with CSRF, styled as a link. | A GET sign-out could be triggered by any page you visit. | A plain link |
+| D106 | 37 | No lockout or rate limit. | The app listens only on `127.0.0.1`; anyone who can reach it is already on your computer. Listed in §8. | Lock after N failures |
+| D107 | 38 | The check is one `before_request` hook for the whole app, with a short allow-list (`/login`, static files). | A new page is protected by default; nothing to forget. | A decorator on each route |
+| D108 | 38 | Web tests sign in by setting the session's user id on a real user with a random password; the login tests use the real form. | The 845 existing tests keep testing their pages, not the login. | A setting that turns login off |
