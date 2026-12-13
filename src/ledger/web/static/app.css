@@ -79,3 +79,10 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .chip-posted { background: var(--ink); color: #fff; }
 .chip-draft { background: var(--draft-bg); color: var(--draft-ink); border: 1px solid #F0D58A; }
 .entry-meta { font-size: 17px; margin: 0 0 8px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.actions form { margin: 0; }
+.confirm summary { list-style: none; }
+.confirm summary::-webkit-details-marker { display: none; }
+.confirm[open] summary { margin-bottom: 8px; }
+.confirm-box { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
+.confirm-box p { margin: 0; }

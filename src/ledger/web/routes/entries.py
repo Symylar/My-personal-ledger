@@ -1,11 +1,14 @@
-"""Journal entries: new-entry form, entry detail (actions arrive in slice 16)."""
+"""Journal entries: new-entry form, entry detail and its actions."""
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from ledger import entries
 from ledger.accounts import ACCOUNT_TYPES, list_accounts
-from ledger.errors import LedgerError
+from ledger.db import transaction
+from ledger.errors import LedgerError, PostedEntryImmutableError
+from ledger.money import format_amount
 from ledger.web.db import get_conn
+from ledger.web.errors import status_for
 from ledger.web.forms import EntryForm, blank_row, parse_entry_form, typed_totals
 
 bp = Blueprint("entries", __name__)
@@ -70,12 +73,14 @@ def create():
     return redirect(url_for("entries.detail", entry_id=entry_id), code=303)
 
 
-def render_detail(entry_id: int, status: int = 200):
+def render_detail(entry_id: int, status: int = 200, error: str | None = None):
     conn = get_conn()
     entry = entries.get_entry(conn, entry_id)  # 404 via the error handler if missing
     names = {a.id: a.name for a in list_accounts(conn)}
     return (
-        render_template("entry_detail.html", entry=entry, names=names, today=entries._today()),
+        render_template(
+            "entry_detail.html", entry=entry, names=names, today=entries._today(), error=error
+        ),
         status,
     )
 
@@ -83,3 +88,104 @@ def render_detail(entry_id: int, status: int = 200):
 @bp.get("/entries/<int:entry_id>")
 def detail(entry_id: int):
     return render_detail(entry_id)
+
+
+@bp.post("/entries/<int:entry_id>/post")
+def post(entry_id: int):
+    try:
+        entries.post_entry(get_conn(), entry_id)
+    except LedgerError as err:
+        if status_for(err) == 404:
+            raise
+        return render_detail(entry_id, status=status_for(err), error=f"Couldn't post: {err}")
+    flash(f"Posted entry #{entry_id}. It can no longer be changed.", "success")
+    return redirect(url_for("entries.detail", entry_id=entry_id), code=303)
+
+
+@bp.post("/entries/<int:entry_id>/delete")
+def delete(entry_id: int):
+    try:
+        entries.delete_draft(get_conn(), entry_id)
+    except LedgerError as err:
+        if status_for(err) == 404:
+            raise
+        return render_detail(entry_id, status=status_for(err), error=str(err))
+    flash(f"Deleted draft #{entry_id}.", "success")
+    return redirect(url_for("entries.after_delete"), code=303)
+
+
+@bp.get("/entries/deleted")
+def after_delete():
+    # Slice 17 points this at the Journal; until then, go home.
+    return redirect(url_for("dashboard.index"), code=303)
+
+
+@bp.post("/entries/<int:entry_id>/reverse")
+def reverse(entry_id: int):
+    description = request.form.get("description", "").strip() or None
+    try:
+        new_id = entries.reverse_entry(get_conn(), entry_id, description)
+    except LedgerError as err:
+        if status_for(err) == 404:
+            raise
+        return render_detail(entry_id, status=status_for(err), error=f"Couldn't reverse: {err}")
+    flash(f"Posted reversal #{new_id} of entry #{entry_id}, dated today.", "success")
+    return redirect(url_for("entries.detail", entry_id=new_id), code=303)
+
+
+def _form_from_entry(entry) -> EntryForm:
+    rows = [
+        {
+            "account_id": str(line.account_id),
+            "debit": format_amount(line.debit) if line.debit else "",
+            "credit": format_amount(line.credit) if line.credit else "",
+        }
+        for line in entry.lines
+    ]
+    return EntryForm(date=entry.entry_date, description=entry.description, rows=rows)
+
+
+@bp.get("/entries/<int:entry_id>/edit")
+def edit(entry_id: int):
+    entry = entries.get_entry(get_conn(), entry_id)
+    if entry.is_posted:
+        return render_detail(
+            entry_id, status=409,
+            error="Posted entries can't be edited. Reverse it instead, then record the correct entry.",
+        )
+    return render_form(
+        _form_from_entry(entry),
+        action_url=url_for("entries.update", entry_id=entry_id),
+        title=f"Edit draft #{entry_id}",
+    )
+
+
+@bp.post("/entries/<int:entry_id>/edit")
+def update(entry_id: int):
+    conn = get_conn()
+    entry = entries.get_entry(conn, entry_id)
+    if entry.is_posted:
+        return render_detail(
+            entry_id, status=409,
+            error="Posted entries can't be edited. Reverse it instead, then record the correct entry.",
+        )
+    action = request.form.get("action", "draft")
+    form = parse_entry_form(request.form)
+    page = dict(action_url=url_for("entries.update", entry_id=entry_id), title=f"Edit draft #{entry_id}")
+    if action == "add_line":
+        form.errors = {}
+        return render_form(form, extra_row=True, **page)
+    if not form.ok:
+        return render_form(form, status=400, **page)
+    try:
+        with transaction(conn):  # edit and post together, or neither
+            entries.update_draft(conn, entry_id, form.date, form.description, form.lines)
+            if action == "post":
+                entries.post_entry(conn, entry_id)
+    except PostedEntryImmutableError as err:
+        return render_detail(entry_id, status=409, error=str(err))
+    except LedgerError as err:
+        form.errors["form"] = str(err)
+        return render_form(form, status=400, **page)
+    flash(f"Posted entry #{entry_id}." if action == "post" else f"Saved draft #{entry_id}.", "success")
+    return redirect(url_for("entries.detail", entry_id=entry_id), code=303)

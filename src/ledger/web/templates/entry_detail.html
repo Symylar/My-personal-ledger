@@ -9,6 +9,7 @@
       <span class="chip chip-draft">Draft</span>
     {% endif %}
   </div>
+  {% if error %}<p class="flash flash-error" role="alert">{{ error }}</p>{% endif %}
   <p class="entry-meta"><strong>{{ entry.entry_date }}</strong> · {{ entry.description }}</p>
   {% if entry.reverses_entry_id %}
     <p class="muted">Reverses <a href="{{ url_for('entries.detail', entry_id=entry.reverses_entry_id) }}">entry #{{ entry.reverses_entry_id }}</a>.</p>
@@ -48,5 +49,38 @@
       </table>
     </div>
   </section>
-  {% block actions %}{% endblock %}
+  {% if not entry.is_posted %}
+  <section class="actions" aria-label="Draft actions">
+    <form method="post" action="{{ url_for('entries.post', entry_id=entry.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn">Post</button>
+    </form>
+    <a class="btn btn-secondary" href="{{ url_for('entries.edit', entry_id=entry.id) }}">Edit</a>
+    <details class="confirm">
+      <summary class="btn btn-danger">Delete draft</summary>
+      <form method="post" action="{{ url_for('entries.delete', entry_id=entry.id) }}" class="confirm-box">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <p>Delete draft #{{ entry.id }}? This can't be undone.</p>
+        <button type="submit" class="btn btn-danger">Yes, delete it</button>
+      </form>
+    </details>
+  </section>
+  <p class="muted small">Drafts don't count toward balances. Posting needs at least two lines with equal debits and credits.</p>
+  {% elif not entry.reversed_by_entry_id %}
+  <section class="actions" aria-label="Posted entry actions">
+    <details class="confirm">
+      <summary class="btn btn-secondary">Reverse entry</summary>
+      <form method="post" action="{{ url_for('entries.reverse', entry_id=entry.id) }}" class="confirm-box">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <p>A new posted entry will swap every debit and credit, cancelling this one.
+           It will be <strong>dated today ({{ today.isoformat() }})</strong>.</p>
+        <label for="reverse-description">Description (optional)</label>
+        <input id="reverse-description" name="description" maxlength="200"
+               placeholder="Reversal of #{{ entry.id }}: {{ entry.description }}">
+        <button type="submit" class="btn">Reverse entry</button>
+      </form>
+    </details>
+  </section>
+  <p class="muted small">Posted entries can't be edited or deleted. To correct one, reverse it, then record the right entry.</p>
+  {% endif %}
 {% endblock %}
