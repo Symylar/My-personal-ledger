@@ -1,0 +1,1 @@
+-- Ledger schema. Every statement is idempotent (IF NOT EXISTS).
