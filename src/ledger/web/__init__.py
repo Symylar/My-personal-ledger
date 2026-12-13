@@ -44,13 +44,14 @@ def create_app(config: dict | None = None) -> Flask:
     register_filters(app)
     register_error_handlers(app)
 
-    from ledger.web.routes import accounts, dashboard, entries, reports, rules
+    from ledger.web.routes import accounts, dashboard, entries, reports, rules, settings
 
     app.register_blueprint(dashboard.bp)
     app.register_blueprint(accounts.bp)
     app.register_blueprint(entries.bp)
     app.register_blueprint(reports.bp)
     app.register_blueprint(rules.bp)
+    app.register_blueprint(settings.bp)
 
     @app.cli.command("init-db")
     @click.option("--seed", is_flag=True, help="Add the starter chart of accounts.")
@@ -59,6 +60,7 @@ def create_app(config: dict | None = None) -> Flask:
         from ledger.db import connect, init_schema
         from ledger.expenses import init_expense_schema
         from ledger.expenses.rules import seed_keyword_rules
+        from ledger.expenses.settings import seed_default_paid_from
         from ledger.seed import seed_chart_of_accounts
 
         conn = connect(app.config["DATABASE"])
@@ -69,6 +71,8 @@ def create_app(config: dict | None = None) -> Flask:
             if seed:
                 click.echo(f"Added {seed_chart_of_accounts(conn)} starter accounts")
                 click.echo(f"Added {seed_keyword_rules(conn)} starter keyword rules")
+                if seed_default_paid_from(conn):
+                    click.echo("Quick add pays from Checking by default")
         finally:
             conn.close()
 

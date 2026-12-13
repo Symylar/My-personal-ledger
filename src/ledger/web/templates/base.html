@@ -20,6 +20,8 @@
          {% if request.endpoint == 'reports.trial_balance_page' %}aria-current="page"{% endif %}>Trial balance</a>
       <a href="{{ url_for('rules.index') }}"
          {% if request.endpoint and request.endpoint.startswith('rules.') %}aria-current="page"{% endif %}>Rules</a>
+      <a href="{{ url_for('settings.index') }}"
+         {% if request.endpoint and request.endpoint.startswith('settings.') %}aria-current="page"{% endif %}>Settings</a>
       <a class="btn nav-cta" href="{{ url_for('entries.new') }}">New entry</a>
     </nav>
   </header>

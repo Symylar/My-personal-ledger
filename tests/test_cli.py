@@ -321,3 +321,13 @@ def test_init_seed_adds_starter_keyword_rules(run, db):
     assert len(list_rules(conn)) == sum(len(k) for k in STARTER_RULES.values())
     conn.close()
     assert "Added 0 starter keyword rules" in run("init", "--seed")[1]  # safe to repeat
+
+
+def test_init_seed_sets_default_paid_from(run, db):
+    from ledger.expenses.settings import get_default_paid_from
+
+    assert "pays from Checking" in run("init", "--seed")[1]
+    conn = connect(db)
+    checking = conn.execute("SELECT id FROM accounts WHERE name = 'Checking'").fetchone()[0]
+    assert get_default_paid_from(conn) == checking
+    conn.close()
