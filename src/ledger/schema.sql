@@ -51,3 +51,40 @@ BEGIN
     WHERE (SELECT COALESCE(SUM(debit), 0) - COALESCE(SUM(credit), 0)
            FROM journal_lines WHERE entry_id = NEW.id) <> 0;
 END;
+
+-- Posted entries are frozen: no updates, no deletes, no line changes.
+CREATE TRIGGER IF NOT EXISTS entry_no_update_posted
+BEFORE UPDATE ON journal_entries
+WHEN OLD.status = 'posted'
+BEGIN
+    SELECT RAISE(ABORT, 'posted entries cannot be changed; reverse them instead');
+END;
+
+CREATE TRIGGER IF NOT EXISTS entry_no_delete_posted
+BEFORE DELETE ON journal_entries
+WHEN OLD.status = 'posted'
+BEGIN
+    SELECT RAISE(ABORT, 'posted entries cannot be deleted; reverse them instead');
+END;
+
+CREATE TRIGGER IF NOT EXISTS line_no_insert_posted
+BEFORE INSERT ON journal_lines
+WHEN (SELECT status FROM journal_entries WHERE id = NEW.entry_id) = 'posted'
+BEGIN
+    SELECT RAISE(ABORT, 'lines of posted entries cannot be changed');
+END;
+
+CREATE TRIGGER IF NOT EXISTS line_no_update_posted
+BEFORE UPDATE ON journal_lines
+WHEN (SELECT status FROM journal_entries WHERE id = OLD.entry_id) = 'posted'
+  OR (SELECT status FROM journal_entries WHERE id = NEW.entry_id) = 'posted'
+BEGIN
+    SELECT RAISE(ABORT, 'lines of posted entries cannot be changed');
+END;
+
+CREATE TRIGGER IF NOT EXISTS line_no_delete_posted
+BEFORE DELETE ON journal_lines
+WHEN (SELECT status FROM journal_entries WHERE id = OLD.entry_id) = 'posted'
+BEGIN
+    SELECT RAISE(ABORT, 'lines of posted entries cannot be changed');
+END;
