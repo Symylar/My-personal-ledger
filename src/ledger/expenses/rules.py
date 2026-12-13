@@ -163,7 +163,7 @@ STARTER_RULES: dict[str, tuple[str, ...]] = {
 STARTER_INCOME_RULES: dict[str, tuple[str, ...]] = {
     "Salary": ("salary", "payroll", "bonus", "stipend", "paycheck"),
     "Gifts Received": ("gift", "gifted", "shagun", "gift money"),
-    "Interest": ("interest", "fd interest", "savings interest"),
+    "Interest": ("interest", "fd interest"),
     "Other Income": ("cashback", "dividend"),
 }
 

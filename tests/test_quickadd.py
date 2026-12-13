@@ -291,7 +291,10 @@ def test_no_suggestion_when_nothing_is_left():
 
 def test_parser_takes_everything_as_arguments():
     params = inspect.signature(parse_quick_add).parameters
-    assert list(params) == ["text", "today", "rules", "payment_accounts", "default_paid_from"]
+    assert list(params) == [
+        "text", "today", "rules", "payment_accounts", "default_paid_from",
+        "income_accounts", "receipt_accounts", "default_received_into",  # income (§10.5)
+    ]
 
 
 def test_parser_does_not_read_the_clock(monkeypatch):
@@ -335,7 +338,8 @@ def test_load_context(ledger_db):
     conn, acc = ledger_db
     ctx = load_context(conn)
     assert ctx.today == TODAY and ctx.default_paid_from == acc["Checking"]
-    assert ctx.rules == rules_map(conn, types=("expense",))  # income rules arrive in slice 31
+    assert ctx.rules == rules_map(conn)  # expense and income rules
+    assert ctx.income_accounts == {acc[n] for n in ("Salary", "Interest", "Other Income")}
 
 
 def test_parse_for_uses_the_ledgers_rules(ledger_db):

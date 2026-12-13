@@ -19,10 +19,13 @@ def canonical_words(text: str) -> tuple[str, ...]:
     return tuple(w for w in (canonical_word(t) for t in text.split()) if w)
 
 
-# Payment words override the default paid-from account. Each maps to the
-# name of a starter account; longer phrases win ("debit card" over "card").
+# Money words name the account money came from (an expense) or went into
+# (income), overriding the defaults. Each maps to the name of a starter
+# account; longer phrases win ("debit card" or "gift card" over "card").
 PAYMENT_WORDS: dict[str, str] = {
     "cash": "Cash",
+    "savings": "Savings",
+    "gift card": "Gift Card",
     "card": "Credit Card",
     "credit card": "Credit Card",
     "cc": "Credit Card",
@@ -60,6 +63,7 @@ CURRENCY_WORDS = frozenset({"rs", "inr", "rupee", "rupees"})
 FILLER_WORDS = frozenset({
     "spent", "spend", "paid", "pay", "bought", "buy", "on", "for", "at", "to", "via",
     "by", "using", "with", "in", "from", "the", "a", "an", "of", "and", "towards",
+    "got", "get", "received", "receive", "credited", "earned", "into",
 })
 
 RESERVED_PHRASES = frozenset(PAYMENT_WORDS) | DATE_WORDS | CURRENCY_WORDS | FILLER_WORDS
