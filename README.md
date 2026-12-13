@@ -1,6 +1,6 @@
 # Personal Ledger
 
-A small personal finance tracker built on a double-entry ledger, where every transaction is recorded as equal debits and credits across your accounts. It's a Python library on SQLite, with a `ledger` command-line tool and a local web app on top, all sharing one ledger file on your computer. The web app is also a quick expense tracker in rupees: type "uber 230 cash" and it's posted.
+A small personal finance tracker built on a double-entry ledger, where every transaction is recorded as equal debits and credits across your accounts. It's a Python library on SQLite, with a `ledger` command-line tool and a local web app on top, all sharing one ledger file on your computer. The web app is also a quick expense and income tracker in rupees: type "uber 230 cash" or "salary 85,000" and it's posted.
 
 ## The accounting rules it enforces
 
@@ -27,17 +27,19 @@ Two rules are Python-only on purpose:
 
 The design document has the full schema and trigger list: [DESIGN.md §2](DESIGN.md#2-database-schema).
 
-### The expense tracker adds no new accounting rules
+### The expense and income tracker adds no new accounting rules
 
-The expense tracker is built **on top of** the ledger, and the ledger's core files are unchanged. Every quick-add expense is an ordinary entry posted through `record_entry`: it debits an expense account and credits the account it was paid from. So it's balanced, immutable once posted, and corrected only by `reverse_entry`. The tracker's own rules follow the same "Python first, database as backstop" pattern:
+The tracker is built **on top of** the ledger, and the ledger's core files are unchanged. Every quick-add entry is an ordinary entry posted through `record_entry`. An expense debits an expense account and credits the account it was paid from. Income debits the asset account it was received into and credits an income account. So it's balanced, immutable once posted, and corrected only by `reverse_entry`. The tracker's own rules follow the same "Python first, database as backstop" pattern:
 
 | Rule | Python | Database | Where |
 |---|:---:|:---:|---|
-| A keyword rule points at an **expense** account | ✓ | ✓ | `expenses.rules.add_rule`; triggers `keyword_rule_*_expense_only` |
+| A keyword rule points at an **expense or income** account | ✓ | ✓ | `expenses.rules.add_rule`; triggers `keyword_rule_*_category` |
 | Keywords are unique, ignoring case, spacing and punctuation | ✓ | ✓ | `canonical_keyword`; `UNIQUE COLLATE NOCASE` plus a canonical-form `CHECK` |
 | The default "paid from" account is an **asset or liability** | ✓ | ✓ | `expenses.settings.set_default_paid_from`; triggers `paid_from_*_type` |
-| An account used by a rule or the setting keeps a compatible type | | ✓ | trigger `expense_links_freeze_account_type` |
-| Quick add needs exactly one amount above zero, and no future date | ✓ | | `expenses.quickadd.parse_quick_add`, `record_expense` |
+| The default "received into" account is an **asset** | ✓ | ✓ | `expenses.settings.set_default_received_into`; triggers `received_into_*_type` |
+| An account used by a rule or a setting keeps a compatible type | | ✓ | trigger `expense_links_freeze_account_type` |
+| Quick add needs exactly one amount above zero, and no future date | ✓ | | `expenses.quickadd.parse_quick_add`, `record_expense`, `record_income` |
+| Income can't be received into a credit card (a liability) | ✓ | | `parse_quick_add`, `record_income` |
 
 ## Key design decisions
 
@@ -49,9 +51,9 @@ The expense tracker is built **on top of** the ledger, and the ledger's core fil
 
 **Drafts.** An entry starts as a draft that you can edit, leave unbalanced, or delete. Drafts never affect balances. Posting is the single moment the rules are checked, and the database itself guards that step. That makes it possible to save half-finished work without weakening the rules.
 
-**Quick add is a plain parser, not AI.** `parse_quick_add` is a pure function: the sentence, the keyword rules, the payment accounts and today's date go in, and an amount, category, paid-from account and date come out. The longest matching keyword wins, so "swiggy instamart" (Groceries) beats "swiggy" (Dining Out). The same input always gives the same answer, and every case is unit tested. When it isn't sure (no keyword, two amounts), it asks instead of guessing.
+**Quick add is a plain parser, not AI.** `parse_quick_add` is a pure function: the sentence, the keyword rules, the money-word accounts, the defaults and today's date go in, and an amount, kind (expense or income), category, account and date come out. The longest matching keyword wins, so "swiggy instamart" (Groceries) beats "swiggy" (Dining Out). A rule pointing at an income account makes the sentence income. The same input always gives the same answer, and every case is unit tested. When it isn't sure (no keyword, two amounts), it asks instead of guessing.
 
-There are 86 smaller decisions, each with its reason, in [DESIGN.md §7](DESIGN.md#7-decision-log) and [§9.12](DESIGN.md#912-decisions).
+There are 99 smaller decisions, each with its reason, in [DESIGN.md §7](DESIGN.md#7-decision-log), [§9.12](DESIGN.md#912-decisions) and [§10.8](DESIGN.md#108-decisions).
 
 ## How to run it
 
@@ -64,7 +66,7 @@ python -m venv .venv
 
 (On macOS or Linux, use `.venv/bin/` instead of `.venv\Scripts\`.)
 
-**Create your ledger** with the 20 starter accounts (Checking, Credit Card, Salary, Groceries, and so on):
+**Create your ledger** with the 20 starter accounts (Checking, Credit Card, Salary, Groceries, and so on), plus the tracker's Gifts Received and Gift Card:
 
 ```powershell
 .venv\Scripts\ledger init --seed
@@ -80,22 +82,28 @@ This creates `ledger.sqlite3` in the current folder. To keep it elsewhere, set `
 
 Then open http://127.0.0.1:5000. It's only reachable from your own computer and has no login.
 
-**Using the expense tracker:**
+**Using the expense and income tracker:**
 
 - **Quick add** (top of the dashboard). Type a sentence and press Add:
   - `spent 500 on dinner`: ₹500 to Dining Out, paid from your default account
   - `uber 230 cash`: ₹230 to Transport, paid from Cash
   - `1,200 groceries yesterday`: ₹1,200 to Groceries, dated yesterday
   - `rent 1,00,000 01/12 upi`: Indian grouping, a day-first date, paid from Checking
+  - `salary 85,000`: ₹85,000 of Salary income, received into your default account
+  - `got 5,000 gift from uncle in cash`: Gifts Received, into Cash
+  - `gift card 2,000 from Priya`: Gifts Received, onto your Gift Card
+  - `dinner 600 gift card`: Dining Out, paid with the Gift Card
 
-  If a keyword matches, the expense is posted straight away and a card shows it, with a one-click **Reverse**. If nothing matches (say `300 haircut`), nothing is posted yet: pick the category, and tick **Remember** to save "haircut" as a rule for next time.
-- **Spending:** this month's spend per category, the total, and the change against last month.
-- **History:** the last 12 months as a bar chart and a category-by-month table.
-- **Rules:** keyword → category rules. Add or delete your own, or click **Add starter rules** for 157 common keywords and Indian merchants (Swiggy, Zomato, Blinkit, Zepto, Uber, Ola, Jio, Airtel, Amazon, Flipkart and more).
-- **Settings:** the default "paid from" account. The words `cash`, `card` and `upi` (and a few others) override it.
+  If a keyword matches, the entry is posted straight away and a card shows it (income or expense), with a one-click **Reverse**. If nothing matches (say `300 haircut`), nothing is posted yet: say whether it's **income or an expense**, pick the category, and tick **Remember** to save "haircut" as a rule for next time.
+
+  Money words pick the account: `cash`, `savings`, `gift card`, `upi`/`bank` (Checking), and for expenses `card` (Credit Card). Income always goes into an asset account, so "salary 85,000 card" is refused.
+- **Summary:** for a month, income per income account, spend per category, the totals, the **net** (income − spend), and the change against last month.
+- **History:** the last 12 months as a chart with income and spend side by side, plus category-by-month tables for spend and income, with Income and Net rows.
+- **Rules:** keyword → category rules, for expenses or income. Add or delete your own, or click **Add starter rules** for 156 expense keywords with Indian merchants (Swiggy, Zomato, Blinkit, Zepto, Uber, Ola, Jio, Airtel, Amazon, Flipkart and more) and 13 income keywords (salary, payroll, bonus, gift, shagun, interest and more).
+- **Settings:** the default "paid from" account for expenses and the default "received into" account for income. Money words in the sentence override them.
 - **Books:** Accounts (with the books-balance check), Journal and Trial balance, as before.
 
-**Already have a ledger from before the tracker?** Just start the web app: it adds the tracker's tables on the first page load. Then click **Add starter rules** on the Rules page and choose a default on Settings. (`ledger init --seed` does both too, and never touches your existing accounts or entries.)
+**Already have a ledger from before the tracker, or from before income?** Just start the web app: it adds or updates the tracker's tables on the first page load. Then click **Add starter rules** on the Rules page (it also adds the Gifts Received and Gift Card accounts if they're missing), and choose both defaults on Settings. (`ledger init --seed` does all of this too, and never touches your existing accounts, rules or entries.)
 
 **Command-line tool:**
 
@@ -118,12 +126,12 @@ The web app and the CLI use the same ledger file, so anything you add in one sho
 .venv\Scripts\python -m pytest
 ```
 
-All 697 tests should pass in about 15 seconds. They cover:
+All 838 tests should pass in about 25 seconds. They cover:
 - every rule, tested through Python and again with raw SQL against the database
 - property tests (Hypothesis) that build random ledgers and check they always balance
 - the CLI
-- the quick-add parser: about 100 cases, covering amounts, Indian grouping, keywords, payment words, dates and errors
-- the spending reports and the chart geometry
+- the quick-add parser: about 160 cases, covering amounts, Indian grouping, keywords, money words, income, dates and errors
+- the income and spending reports and the chart geometry
 - every web page and action, through Flask's test client
 
 If Node.js is installed, one extra test checks the web form's amount maths against Python's; without Node it's skipped.
@@ -141,6 +149,7 @@ This was built with [Claude Code](https://claude.com/claude-code), working with 
 1. **A design came first, reviewed before any code.** The tables, rules, functions and build order were proposed, questioned and changed in review. For example, the CLI became a required part, and the reversal date became "always today". The design was approved before the first line of code.
 2. **The build happened in small, tested slices.** There were 19 slices, from project setup and money parsing through posting, reversal, reports, the CLI and each web page. Each slice is its own commit with its own tests, and the full test suite passed at the end of every slice.
 3. **The expense tracker came the same way.** Its design was written into [DESIGN.md §9](DESIGN.md#9-expense-tracker-extension) and committed first. Then it was built in 9 more slices (19–27): rupees and Indian grouping, keyword rules, the rules page, settings, the parser, quick add, the monthly summary, the history chart, and navigation. The core was left untouched.
-4. **Decisions were recorded as they were made.** Anything decided during the build that the design didn't specify is in [DESIGN.md §7](DESIGN.md#7-decision-log) and [§9.12](DESIGN.md#912-decisions), with the reason and the alternative not taken, so it could be reviewed afterwards.
+4. **Income recording followed the same pattern.** [DESIGN.md §10](DESIGN.md#10-income-recording-extension) came first, then 7 slices (28–34): the new starter accounts, income rules, the received-into setting, the parser, quick add, the monthly summary and the history. The core was still left untouched.
+5. **Decisions were recorded as they were made.** Anything decided during the build that the design didn't specify is in [DESIGN.md §7](DESIGN.md#7-decision-log), [§9.12](DESIGN.md#912-decisions) and [§10.8](DESIGN.md#108-decisions), with the reason and the alternative not taken, so it could be reviewed afterwards.
 
 The git history shows the slices in order (`git log --oneline`).

@@ -10,7 +10,8 @@ This document describes **what was built**. The decisions made along the way, an
 | Command-line tool (§5) | Built and approved. Branch `main` |
 | Web app (§6) | Built. Branch `main` |
 | Expense tracker (§9) | Built (slices 19–27). Branch `main` |
-| Tests | 697, all passing (`python -m pytest`) |
+| Income recording (§10) | Built (slices 28–34). Branch `main` |
+| Tests | 838, all passing (`python -m pytest`) |
 
 ---
 
@@ -647,6 +648,8 @@ A default **"received into"** account, separate from "paid from". It must be an 
 
 ### 10.7 Slices
 
+Each slice is one commit with its own tests, and the full suite passed after every one. The core files are still untouched (`git diff` since the §9 design commit is empty).
+
 | # | Slice |
 |---|---|
 | 28 | Starter accounts: Gifts Received, Gift Card |
@@ -656,3 +659,22 @@ A default **"received into"** account, separate from "paid from". It must be an 
 | 32 | Quick add on the dashboard: income posting, "income or expense?" flow |
 | 33 | Monthly summary: income, net |
 | 34 | History: income beside spend |
+
+### 10.8 Decisions
+
+| # | Slice | Decision | Why | Alternative not taken |
+|---|---|---|---|---|
+| D87 | 28 | Gifts Received and Gift Card are created by `expenses.starter`, not added to `seed.STARTER_ACCOUNTS`. `init --seed` reports them on their own line. | `seed.py` is a core file (D64). | Edit the core starter chart |
+| D88 | 28 | The Rules page's **"Add starter rules" also creates those two accounts** if they're missing, and says so. | Your existing ledger gets the gift rules in one click; otherwise they'd be skipped for lack of an account. | A separate "add accounts" button |
+| D89 | 29 | The old expense-only rule triggers are **dropped and recreated** under new names by `init_expense_schema`, which already runs on the web app's first request and on `ledger init`. The type-freeze trigger is recreated the same way. | `CREATE TRIGGER IF NOT EXISTS` alone would leave existing ledgers on the old rule. | A migration command |
+| D90 | 29 | Starter income rules are kept in their own table (`STARTER_INCOME_RULES`), and seeding only uses an account **of the expected type**. A "Rent" income account doesn't get the rent expense keywords, and an expense "Salary" doesn't get the salary keywords. | Rules can now point at either type, so the name alone isn't enough. | Match by name only |
+| D91 | 29 | "gift" moved from Other Expenses to Gifts Received. Seeding never changes your rules (D71), so a ledger that already has `gift` → Other Expenses keeps it until you delete it on the Rules page. | Receiving a gift is the common quick-add case; giving one can be a rule of your own (e.g. "gift for"). | Keep "gift" as an expense |
+| D92 | 30 | The received-into default lives in a **new one-row table**, `income_settings`, not a new column on `expense_settings`. | Every statement stays idempotent SQL: SQLite has no `ADD COLUMN IF NOT EXISTS`. | `ALTER TABLE` with a Python check |
+| D93 | 30 | Both defaults are on **one form with one Save**. A field missing from the post leaves that setting alone, and if either is invalid, neither is saved. | One page, one action; no half-saved settings. | Two forms |
+| D94 | 31 | Money words (cash, savings, gift card, upi, ...) serve **both directions**. For income, `card`/`credit card`/`cc` is an error, not a fallback to the default. | One vocabulary to learn. A liability can't receive income, and guessing another account would post somewhere you didn't say. | Separate income words |
+| D95 | 31 | A keyword lying **strictly inside** a longer money phrase ("gift" in "gift card") ranks below every other keyword. A keyword that *contains* a money word ("bank charges") still wins as before. | "tea 50 gift card" must be Dining Out paid by gift card, while "gift card 2,000 from Priya" has no other keyword and is a gift. | Longest keyword always wins |
+| D96 | 31 | `parse_quick_add` gained keyword arguments with defaults (`income_accounts`, `receipt_accounts`, `default_received_into`) and still returns `ParsedExpense`, now with `kind`. Without `income_accounts`, every rule is an expense, exactly as in §9. | The §9 callers and the 98 parser tests keep working unchanged. | A new parser function |
+| D97 | 32 | With no keyword, the "income or expense?" question is two submit buttons that re-send the sentence with `kind`. Nothing is stored between the steps. If a keyword matches, it decides the kind. | No JavaScript and no server-side state; the sentence is the state. | Radio buttons on the confirm panel |
+| D98 | 33 | The monthly page is now "Monthly summary" (nav: **Summary**), and the history page is "History". The URLs are unchanged. For income and net, **up is green** (`good_up`); spend keeps up-is-red (D83). | The pages show more than spending now; colour follows meaning. | Keep "Spending" |
+| D99 | 34 | The history chart uses categorical slots 1 and 2 of the dataviz reference palette (blue `#2a78d6` income, orange `#eb6834` spend), checked with its validator. The app's accent failed its chroma check as a series colour. The legend names both series and shows the latest month's values; the old single value label is gone because two labels would collide. | Two series need two distinguishable colours and a legend. | Accent plus a tint |
+
