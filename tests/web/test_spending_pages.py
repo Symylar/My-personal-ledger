@@ -92,3 +92,38 @@ def test_bad_month_is_400(client, month):
 
 def test_spending_link_in_nav(client):
     assert 'href="/spending"' in client.get("/").get_data(as_text=True)
+
+
+# --- history ------------------------------------------------------------------------------
+
+def test_history_page(client, books, acc):
+    html = client.get("/spending/history").get_data(as_text=True)
+    assert "January 2026 – December 2026" in html
+    assert "<svg" in html and "<script" not in html
+    assert html.count('class="bar-link"') == 12
+    assert html.count('class="bar') - html.count('class="bar-link"') == 3  # three months with spending
+    assert "<title>December 2026: ₹5,230.00</title>" in html
+    assert 'class="value-label"' in html and ">₹5,230.00</text>" in html
+    t = table(html)
+    assert "Groceries" in t and "Dining Out" in t and "Transport" in t
+    assert "₹10,730.00" in t  # 12-month total
+    assert '/spending?month=2026-11' in html  # bars and headers link to the month
+
+
+def test_history_other_period(client, books):
+    html = client.get("/spending/history?end=2026-06").get_data(as_text=True)
+    assert "July 2025 – June 2026" in html and "No spending in these 12 months" in html
+    assert "/spending/history?end=2025-06" in html and "/spending/history?end=2026-12" in html
+
+
+def test_history_current_period_has_no_later_link(client):
+    html = client.get("/spending/history").get_data(as_text=True)
+    assert "Later" not in html
+
+
+def test_history_bad_month(client):
+    assert client.get("/spending/history?end=2026-13").status_code == 400
+
+
+def test_history_link_in_nav(client):
+    assert 'href="/spending/history"' in client.get("/").get_data(as_text=True)

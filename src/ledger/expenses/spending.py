@@ -116,3 +116,41 @@ def monthly_summary(conn: sqlite3.Connection, month: str | date) -> MonthlySumma
         previous_total=sum(r.previous for r in rows),
     )
 
+
+@dataclass(frozen=True)
+class CategoryHistory:
+    account_id: int
+    name: str
+    amounts: tuple[int, ...]  # one per month, oldest first
+
+    @property
+    def total(self) -> int:
+        return sum(self.amounts)
+
+
+@dataclass(frozen=True)
+class SpendingHistory:
+    months: tuple[str, ...]  # oldest first
+    totals: tuple[int, ...]  # one per month
+    categories: tuple[CategoryHistory, ...]  # accounts with any spend in the period, biggest first
+
+    @property
+    def total(self) -> int:
+        return sum(self.totals)
+
+
+def spending_history(conn: sqlite3.Connection, end_month: str | date, months: int = 12) -> SpendingHistory:
+    """Total and per-category spend for each of the `months` months ending at end_month."""
+    if not isinstance(months, int) or isinstance(months, bool) or months < 1:
+        raise InvalidMonthError(f"months must be a positive integer, got {months!r}")
+    end_month = parse_month(end_month)
+    span = tuple(shift_month(end_month, i - months + 1) for i in range(months))
+    spend = _spend_by_month(conn, span[0], span[-1])
+    categories = []
+    for account in list_accounts(conn, type="expense"):
+        amounts = tuple(spend.get((account.id, m), 0) for m in span)
+        if any(amounts):
+            categories.append(CategoryHistory(account.id, account.name, amounts))
+    categories.sort(key=lambda c: (-c.total, c.name.lower()))
+    totals = tuple(sum(c.amounts[i] for c in categories) for i in range(months))
+    return SpendingHistory(months=span, totals=totals, categories=tuple(categories))

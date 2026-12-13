@@ -144,3 +144,48 @@ def test_amounts_are_ints(conn, acc):
     spend(conn, acc, "2026-12-02", "Groceries", 5420)
     s = monthly_summary(conn, "2026-12")
     assert type(s.total) is int and all(type(r.amount) is int for r in s.rows)
+
+
+# --- the 12-month history -----------------------------------------------------------------
+
+from ledger.expenses.spending import spending_history  # noqa: E402
+
+
+def test_history_months_and_totals(conn, acc):
+    spend(conn, acc, "2026-01-10", "Groceries", 100)
+    spend(conn, acc, "2026-06-10", "Groceries", 200)
+    spend(conn, acc, "2026-06-11", "Rent", 5000)
+    spend(conn, acc, "2026-12-01", "Dining Out", 30)
+    spend(conn, acc, "2025-12-31", "Groceries", 99999)  # 13 months back: outside
+    h = spending_history(conn, "2026-12")
+    assert h.months == tuple(f"2026-{m:02d}" for m in range(1, 13))
+    assert h.totals == (100, 0, 0, 0, 0, 5200, 0, 0, 0, 0, 0, 30)
+    assert h.total == 5330
+    assert [(c.name, c.total) for c in h.categories] == [("Rent", 5000), ("Groceries", 300), ("Dining Out", 30)]
+    assert h.categories[1].amounts == (100, 0, 0, 0, 0, 200, 0, 0, 0, 0, 0, 0)
+
+
+def test_history_crosses_years(conn, acc):
+    h = spending_history(conn, "2026-03", months=12)
+    assert h.months[0] == "2025-04" and h.months[-1] == "2026-03"
+
+
+def test_history_matches_monthly_summaries(conn, acc, monkeypatch):
+    spend(conn, acc, "2026-11-03", "Groceries", 400000)
+    original = spend(conn, acc, "2026-11-20", "Dining Out", 150000)
+    refund(conn, acc, "2026-12-05", "Groceries", 1000)
+    monkeypatch.setattr(ledger.entries, "_today", lambda: date(2026, 12, 9))
+    reverse_entry(conn, original)
+    create_draft(conn, "2026-12-01", "Draft", [Line(acc["Rent"], debit=5), Line(acc["Checking"], credit=5)])
+    h = spending_history(conn, "2026-12")
+    for month, total in zip(h.months, h.totals):
+        assert monthly_summary(conn, month).total == total
+
+
+def test_history_empty_and_bad_input(conn, acc):
+    h = spending_history(conn, "2026-12")
+    assert h.categories == () and h.totals == (0,) * 12
+    with pytest.raises(InvalidMonthError):
+        spending_history(conn, "2026-12", months=0)
+    with pytest.raises(InvalidMonthError):
+        spending_history(conn, "nope")

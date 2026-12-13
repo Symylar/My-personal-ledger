@@ -130,3 +130,18 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .change-up { color: var(--error); }
 .change-down { color: var(--accent); }
 .change-dd { font-size: 20px !important; }
+.chart-panel .chart { margin: 0; padding: 16px 20px 12px; }
+.chart svg { width: 100%; height: auto; display: block; font: 12px Inter, system-ui, "Segoe UI", sans-serif; }
+.chart .grid line { stroke: var(--line); stroke-width: 1; }
+.chart .grid line.baseline { stroke: #B8B8B0; }
+.chart .grid text, .chart .month { fill: var(--muted); }
+.chart .bar { fill: var(--accent); opacity: .72; }
+.chart .bar-current { opacity: 1; }
+.chart .hit { fill: transparent; }
+.chart .bar-link:hover .bar, .chart .bar-link:focus .bar { opacity: 1; }
+.chart .bar-link:hover .month, .chart .bar-link:focus .month { fill: var(--ink); }
+.chart .value-label { fill: var(--ink); font-weight: 600; }
+.chart figcaption { margin-top: 6px; }
+.history-table { min-width: 1100px; }
+.history-table th, .history-table td { padding: 10px 10px; font-size: 14px; }
+.history-table tbody th, .history-table tfoot th { white-space: nowrap; }
