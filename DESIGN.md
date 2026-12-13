@@ -8,7 +8,7 @@ Python, SQLite and pytest, with a command-line tool and a simple local web UI on
 | Back-end design (§2–§4) | **Approved** 2026-12-13, with changes: CLI required, reversal dated the day it's made, starter chart of accounts |
 | CLI (§5) | **Approved** as a required slice |
 | Web UI (§6) | Back-end additions (§6.7) approved; CSRF approach still open |
-| Implementation | Slices 0–1 done on branch `backend`. Each later slice waits for a go-ahead |
+| Implementation | Slices 0–10 done on branch `backend` (back end + CLI, 250 tests). Slices 2–10 were built in an autonomous session; their decisions are in §7 for review |
 
 ---
 
@@ -168,15 +168,15 @@ Each slice is one small commit and leaves the test suite green. **I stop after e
 |---|---|---|---|
 | 0 | Scaffold ✅ | `pyproject.toml`, pytest, `connect`, `init_schema`, `transaction`, in-memory `conn` fixture | foreign keys on; rows readable by column name; schema can be applied twice; transactions commit, roll back, and nest |
 | 1 | Money ✅ | `parse_amount`, `format_amount` | `"12.34"→1234`; `"0.10"+"0.20"` = exactly 30; rejects `"1.234"`, `"abc"`, floats and bools; parse/format round-trip |
-| 2 | Accounts | `accounts` table; create, get, get by name, list | all 5 types accepted; `"revenue"` rejected in Python *and* by raw SQL; duplicate and empty names rejected |
-| 3 | Starter chart of accounts | `seed.py` | creates every listed account with the right type; covers all 5 types; names are flat; a second run creates 0; existing names are left alone |
-| 4 | Draft entries | entries and lines tables, `Line`, `create_draft`, `delete_draft`, `get_entry` | both sides, neither side, negative or float amounts fail (in Python and raw SQL); unknown account fails; bad date rejected; deleting a draft deletes its lines |
-| 5 | Posting | `validate_lines`, `post_entry`, `record_entry`, `entry_insert_as_draft`, `entry_post_guard` | balanced 2-line and 3-line entries post; unbalanced rejected; 1 line rejected; a raw `UPDATE ... status='posted'` on an unbalanced draft is blocked by the trigger; inserting an entry as posted is blocked; `posted_at` is set |
-| 6 | Immutability | the "no change" triggers | raw `UPDATE`/`DELETE` on a posted entry fails; changing, deleting or inserting a line on a posted entry fails; drafts stay editable |
-| 7 | Reversal | `reverse_entry` | sides swapped and link set; affected accounts net to zero; **an entry dated 2026-01-05 reversed on 2026-12-13 gets the date 2026-12-13, not 2026-01-05**; a second reversal raises `AlreadyReversedError`; reversing a draft is rejected |
-| 8 | Reports | `account_balance`, `trial_balance`, `account_type_frozen` | drafts excluded; normal-side signs correct per type; trial balance debits = credits; assets = liabilities + equity + (income − expenses); `as_of` cut-off |
-| 9 | Report queries for the interfaces | §6.7 functions | as listed in §6.7 |
-| 10 | **CLI (required)** | `cli.py`, §5 | see §5.3 |
+| 2 | Accounts ✅ | `accounts` table; create, get, get by name, list | all 5 types accepted; `"revenue"` rejected in Python *and* by raw SQL; duplicate and empty names rejected |
+| 3 | Starter chart of accounts ✅ | `seed.py` | creates every listed account with the right type; covers all 5 types; names are flat; a second run creates 0; existing names are left alone |
+| 4 | Draft entries ✅ | entries and lines tables, `Line`, `create_draft`, `delete_draft`, `get_entry` | both sides, neither side, negative or float amounts fail (in Python and raw SQL); unknown account fails; bad date rejected; deleting a draft deletes its lines |
+| 5 | Posting ✅ | `validate_lines`, `post_entry`, `record_entry`, `entry_insert_as_draft`, `entry_post_guard` | balanced 2-line and 3-line entries post; unbalanced rejected; 1 line rejected; a raw `UPDATE ... status='posted'` on an unbalanced draft is blocked by the trigger; inserting an entry as posted is blocked; `posted_at` is set |
+| 6 | Immutability ✅ | the "no change" triggers | raw `UPDATE`/`DELETE` on a posted entry fails; changing, deleting or inserting a line on a posted entry fails; drafts stay editable |
+| 7 | Reversal ✅ | `reverse_entry` | sides swapped and link set; affected accounts net to zero; **an entry dated 2026-01-05 reversed on 2026-12-13 gets the date 2026-12-13, not 2026-01-05**; a second reversal raises `AlreadyReversedError`; reversing a draft is rejected |
+| 8 | Reports ✅ | `account_balance`, `trial_balance`, `account_type_frozen` | drafts excluded; normal-side signs correct per type; trial balance debits = credits; assets = liabilities + equity + (income − expenses); `as_of` cut-off |
+| 9 | Report queries for the interfaces ✅ | §6.7 functions | as listed in §6.7 |
+| 10 | **CLI (required)** ✅ | `cli.py`, §5 | see §5.3 |
 | 11 | *(optional)* Property test | Hypothesis | random balanced entries plus reversals always keep the trial balance balanced |
 
 Every rule in slices 4–6 is tested twice: through the Python API **and** through raw SQL.
@@ -393,3 +393,11 @@ The user asked me (2026-12-13) to make build decisions on my own for a 30-minute
 | D26 | 9 | An entry's "amount" in listings is its total debits (`total_debit`). Drafts may be unbalanced, so for them it's only the debit side. | One clear number per row. | Show both debits and credits |
 | D27 | 9 | `list_entries(account_id=...)` returns entries with **any** line on that account. The account isn't checked to exist, so an unknown id just gives an empty list. | It's a filter, not a lookup, and screens pass ids from the account list. | Raise `AccountNotFoundError` |
 | D28 | 9 | `update_draft` replaces all lines (delete, then insert) inside one transaction, rather than working out line-by-line changes. | Simple and atomic, and drafts have no history worth keeping. | Diff and patch individual lines |
+| D29 | 10 | Every CLI command except `init` **refuses to run if the ledger file doesn't exist** ("run `ledger init` first"). | A mistyped `--db` path would otherwise quietly create a new, empty ledger. | Create the file on any command |
+| D30 | 10 | `ledger entry add --date` is **optional and defaults to today**. | Most entries are recorded on the day. The design listed it as required; this is friendlier and changes no rules. | Required `--date` |
+| D31 | 10 | `--debit`/`--credit` take `ACCOUNT AMOUNT` pairs and can repeat. Lines are saved debits first, then credits. Account names ignore case (D1). Amounts accept `1,488.75`. | Readable on one line, and splits work naturally. | A single `--line ACCOUNT:SIDE:AMOUNT` format |
+| D32 | 10 | The account type in `ledger accounts add` is checked by argparse (`choices`). A wrong type is a usage error (exit 2) that lists the valid types. | argparse's message already lists the five types. | Exit 1 via the library error |
+| D33 | 10 | `ledger trial-balance` hides zero-balance accounts unless `--all` is given (the display choice from D20). | Keeps the starter chart's 20 accounts from flooding the report. | Always show every account |
+| D34 | 10 | Output never crashes on characters the console can't show. Error messages swap `≠` for `!=` on consoles that can't display it (Windows pipes use cp1252). | Found during a real smoke run: piped output showed `?`. | Plain-ASCII messages everywhere |
+| D35 | 10 | The CLI catches `LedgerError` (exit 1, one line on stderr) and `sqlite3.DatabaseError` (exit 1, "database problem: ..."). No tracebacks for expected errors. | Clean messages for people, and the trigger backstop still gives a readable error. | Let unexpected database errors raise |
+| D36 | 10 | Also runnable as `python -m ledger`. The `ledger` command is installed with `pip install -e .`. | Works without the console script on PATH. | Console script only |
