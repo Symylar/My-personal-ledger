@@ -1,9 +1,19 @@
+# Python and tooling
 .venv/
 __pycache__/
 *.pyc
-.pytest_cache/
-instance/
-*.sqlite3
 *.egg-info/
+.pytest_cache/
 .hypothesis/
+instance/
+
+# Your real ledger data and its secret key. Never commit these.
+# SQLite also writes side files next to the database while it runs
+# (-journal, -wal, -shm); they hold your data too.
+*.sqlite3
+*.sqlite3-*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
 *.secret_key
