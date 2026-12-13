@@ -1,0 +1,4 @@
+{#- A change against last month: amount, and % when there is something to compare with. -#}
+{%- if change > 0 -%}<span class="change change-up">▲ {{ change | money }}{% if percent is not none %} ({{ percent }}%){% endif %}</span>
+{%- elif change < 0 -%}<span class="change change-down">▼ {{ (-change) | money }}{% if percent is not none %} ({{ -percent }}%){% endif %}</span>
+{%- else -%}<span class="change muted">no change</span>{%- endif -%}

@@ -125,3 +125,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .posted-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; padding: 14px 16px; background: #E8F3F1; border: 1px solid #B9DAD5; border-radius: 10px; }
 .posted-card p { margin: 0; }
 .posted-title { font-size: 16px; }
+.month-nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.change { white-space: nowrap; }
+.change-up { color: var(--error); }
+.change-down { color: var(--accent); }
+.change-dd { font-size: 20px !important; }

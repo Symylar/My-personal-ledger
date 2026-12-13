@@ -1,0 +1,146 @@
+"""Spending reports: months, the monthly summary."""
+
+from datetime import date
+
+import pytest
+
+import ledger.entries
+from ledger.entries import Line, create_draft, record_entry, reverse_entry
+from ledger.expenses.errors import InvalidMonthError
+from ledger.expenses.spending import (
+    month_label,
+    monthly_summary,
+    parse_month,
+    percent_change,
+    shift_month,
+)
+from ledger.seed import seed_chart_of_accounts
+
+
+@pytest.fixture
+def acc(conn):
+    seed_chart_of_accounts(conn)
+    return {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM accounts")}
+
+
+def spend(conn, acc, day, category, amount, paid_from="Checking"):
+    return record_entry(conn, day, f"{category} {amount}",
+                        [Line(acc[category], debit=amount), Line(acc[paid_from], credit=amount)])
+
+
+def refund(conn, acc, day, category, amount):
+    return record_entry(conn, day, f"Refund {category}",
+                        [Line(acc["Checking"], debit=amount), Line(acc[category], credit=amount)])
+
+
+# --- months --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("value, month", [("2026-12", "2026-12"), (" 2026-01 ", "2026-01"), (date(2026, 3, 9), "2026-03")])
+def test_parse_month(value, month):
+    assert parse_month(value) == month
+
+
+@pytest.mark.parametrize("value", ["2026-13", "2026-00", "2026-1", "26-12", "2026/12", "", "december", None, 202612])
+def test_bad_months(value):
+    with pytest.raises(InvalidMonthError):
+        parse_month(value)
+
+
+@pytest.mark.parametrize(
+    "month, n, expected",
+    [("2026-12", 1, "2027-01"), ("2026-01", -1, "2025-12"), ("2026-06", -11, "2025-07"), ("2026-06", 0, "2026-06")],
+)
+def test_shift_month(month, n, expected):
+    assert shift_month(month, n) == expected
+
+
+def test_month_label():
+    assert month_label("2026-12") == "December 2026"
+
+
+@pytest.mark.parametrize(
+    "current, previous, expected",
+    [(150, 100, 50), (50, 100, -50), (100, 100, 0), (1, 3, -67), (2, 3, -33), (100, 0, None), (100, -20, None)],
+)
+def test_percent_change(current, previous, expected):
+    assert percent_change(current, previous) == expected
+
+
+# --- the monthly summary ---------------------------------------------------------------
+
+def test_spend_per_category_with_previous_month(conn, acc):
+    spend(conn, acc, "2026-11-03", "Groceries", 400000)
+    spend(conn, acc, "2026-11-20", "Dining Out", 150000)
+    spend(conn, acc, "2026-12-01", "Groceries", 300000)
+    spend(conn, acc, "2026-12-31", "Groceries", 200000)
+    spend(conn, acc, "2026-12-13", "Transport", 23000, paid_from="Cash")
+    s = monthly_summary(conn, "2026-12")
+    assert s.month == "2026-12" and s.previous_month == "2026-11"
+    assert [(r.name, r.amount, r.previous) for r in s.rows] == [
+        ("Groceries", 500000, 400000),
+        ("Transport", 23000, 0),
+        ("Dining Out", 0, 150000),
+    ]
+    assert (s.total, s.previous_total, s.change) == (523000, 550000, -27000)
+    assert s.percent == -5
+    groceries = s.rows[0]
+    assert groceries.change == 100000 and groceries.percent == 25
+    assert s.rows[1].percent is None  # nothing last month to compare with
+
+
+def test_month_boundaries(conn, acc):
+    spend(conn, acc, "2026-11-30", "Groceries", 1)
+    spend(conn, acc, "2026-12-01", "Groceries", 10)
+    spend(conn, acc, "2026-12-31", "Groceries", 100)
+    spend(conn, acc, "2027-01-01", "Groceries", 1000)
+    assert monthly_summary(conn, "2026-12").total == 110
+
+
+def test_drafts_never_count(conn, acc):
+    create_draft(conn, "2026-12-05", "Draft", [Line(acc["Groceries"], debit=999), Line(acc["Checking"], credit=999)])
+    assert monthly_summary(conn, "2026-12").rows == ()
+
+
+def test_only_expense_accounts(conn, acc):
+    record_entry(conn, "2026-12-01", "Salary", [Line(acc["Checking"], debit=5000000), Line(acc["Salary"], credit=5000000)])
+    record_entry(conn, "2026-12-02", "Card bill", [Line(acc["Credit Card"], debit=100), Line(acc["Checking"], credit=100)])
+    assert monthly_summary(conn, "2026-12").total == 0
+
+
+def test_net_of_refunds(conn, acc):
+    spend(conn, acc, "2026-12-02", "Shopping", 500000)
+    refund(conn, acc, "2026-12-09", "Shopping", 120000)
+    (row,) = monthly_summary(conn, "2026-12").rows
+    assert row.amount == 380000
+
+
+def test_reversal_counts_in_the_month_it_is_made(conn, acc, monkeypatch):
+    original = spend(conn, acc, "2026-11-28", "Dining Out", 80000)
+    monkeypatch.setattr(ledger.entries, "_today", lambda: date(2026, 12, 2))
+    reverse_entry(conn, original)
+    assert monthly_summary(conn, "2026-11").total == 80000  # November is history: unchanged
+    december = monthly_summary(conn, "2026-12")
+    assert december.total == -80000 and december.rows[0].amount == -80000
+
+
+def test_reversal_in_the_same_month_cancels_out(conn, acc, monkeypatch):
+    monkeypatch.setattr(ledger.entries, "_today", lambda: date(2026, 12, 20))
+    reverse_entry(conn, spend(conn, acc, "2026-12-02", "Dining Out", 80000))
+    s = monthly_summary(conn, "2026-12")
+    assert s.total == 0 and s.rows == ()  # nothing to show
+
+
+def test_empty_month(conn, acc):
+    s = monthly_summary(conn, "2026-12")
+    assert s.rows == () and s.total == 0 and s.percent is None
+
+
+def test_accepts_a_date(conn, acc):
+    spend(conn, acc, "2026-12-02", "Groceries", 100)
+    assert monthly_summary(conn, date(2026, 12, 25)).total == 100
+
+
+def test_amounts_are_ints(conn, acc):
+    spend(conn, acc, "2026-12-02", "Groceries", 5420)
+    s = monthly_summary(conn, "2026-12")
+    assert type(s.total) is int and all(type(r.amount) is int for r in s.rows)
