@@ -24,6 +24,7 @@
           <a href="{{ url_for('accounts.index') }}"{% if ep.startswith('accounts.') %} aria-current="page"{% endif %}>Accounts</a>
           <a href="{{ url_for('entries.journal') }}"{% if ep == 'entries.journal' %} aria-current="page"{% endif %}>Journal</a>
           <a href="{{ url_for('reports.trial_balance_page') }}"{% if ep == 'reports.trial_balance_page' %} aria-current="page"{% endif %}>Trial balance</a>
+          <a href="{{ url_for('reports.balance_sheet_page') }}"{% if ep == 'reports.balance_sheet_page' %} aria-current="page"{% endif %}>Balance sheet</a>
         </div>
       </details>
       <a class="btn nav-cta" href="{{ url_for('entries.new') }}">New entry</a>

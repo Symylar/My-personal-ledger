@@ -53,7 +53,7 @@ The tracker is built **on top of** the ledger, and the ledger's core files are u
 
 **Quick add is a plain parser, not AI.** `parse_quick_add` is a pure function: the sentence, the keyword rules, the money-word accounts, the defaults and today's date go in, and an amount, kind (expense or income), category, account and date come out. The longest matching keyword wins, so "swiggy instamart" (Groceries) beats "swiggy" (Dining Out). A rule pointing at an income account makes the sentence income. The same input always gives the same answer, and every case is unit tested. When it isn't sure (no keyword, two amounts), it asks instead of guessing.
 
-There are 109 smaller decisions, each with its reason, in [DESIGN.md §7](DESIGN.md#7-decision-log), [§9.12](DESIGN.md#912-decisions), [§10.8](DESIGN.md#108-decisions) and [§11.6](DESIGN.md#116-decisions).
+There are 114 smaller decisions, each with its reason, in [DESIGN.md §7](DESIGN.md#7-decision-log), [§9.12](DESIGN.md#912-decisions), [§10.8](DESIGN.md#108-decisions), [§11.6](DESIGN.md#116-decisions) and [§12.3](DESIGN.md#123-decisions).
 
 ## How to run it
 
@@ -113,7 +113,8 @@ Then open http://127.0.0.1:5000 and sign in. The app is only reachable from your
 - **History:** the last 12 months as a chart with income and spend side by side, plus category-by-month tables for spend and income, with Income and Net rows.
 - **Rules:** keyword → category rules, for expenses or income. Add or delete your own, or click **Add starter rules** for 156 expense keywords with Indian merchants (Swiggy, Zomato, Blinkit, Zepto, Uber, Ola, Jio, Airtel, Amazon, Flipkart and more) and 13 income keywords (salary, payroll, bonus, gift, shagun, interest and more).
 - **Settings:** the default "paid from" account for expenses and the default "received into" account for income. If you leave "received into" unset, income goes to your paid-from account when that's an asset (a bank or cash account). Money words in the sentence override both.
-- **Books:** Accounts (with the books-balance check), Journal and Trial balance, as before.
+- **Books:** Accounts (with the books-balance check), Journal, Trial balance and **Balance sheet**.
+- **Balance sheet** (under Books): assets, liabilities and equity on any date (today by default), each with its accounts and a total. Equity includes **Earnings to date**, all posted income minus all posted expenses up to that date. It's worked out on the page, and no closing entry is posted. It also shows your **net worth** (assets − liabilities) and checks that assets equal liabilities plus equity.
 
 **Already have a ledger from before the tracker, or from before income?** Just start the web app: it adds or updates the tracker's tables on the first page load. Then click **Add starter rules** on the Rules page (it also adds the Gifts Received and Gift Card accounts if they're missing), and choose both defaults on Settings. (`ledger init --seed` does all of this too, and never touches your existing accounts, rules or entries.)
 
@@ -138,12 +139,12 @@ The web app and the CLI use the same ledger file, so anything you add in one sho
 .venv\Scripts\python -m pytest
 ```
 
-All 946 tests should pass in about 50 seconds. They cover:
+All 975 tests should pass in about a minute. They cover:
 - every rule, tested through Python and again with raw SQL against the database
 - property tests (Hypothesis) that build random ledgers and check they always balance
 - the CLI
 - the quick-add parser: about 160 cases, covering amounts, Indian grouping, keywords, money words, income, dates and errors
-- the income and spending reports and the chart geometry
+- the income and spending reports, the balance sheet, and the chart geometry
 - every web page and action, through Flask's test client
 - the login: sign-in success, wrong password, unknown user, protected pages redirecting, sign-out, CSRF on the form, the cookie flags, and that only a hash is stored. Test passwords are made up at run time.
 
@@ -153,7 +154,7 @@ If Node.js is installed, one extra test checks the web form's amount maths again
 
 - **Multi-currency.** One currency only (rupees, shown with `₹`), with no exchange rates.
 - **Tax.** No tax categories, calculations or reports.
-- **Period close.** No closing of months or years and no locked periods. Reports are computed from all posted entries up to an optional "as of" date.
+- **Period close.** No closing of months or years and no locked periods. Reports are computed from all posted entries up to an optional "as of" date; the balance sheet shows earnings to date as a computed line instead.
 
 ## How it was built
 

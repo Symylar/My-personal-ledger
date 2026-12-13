@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Balance sheet{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <h1>Balance sheet <span class="muted">as of {{ bs.as_of }}</span></h1>
+    <form method="get" class="inline-form" aria-label="Report options">
+      <label for="as_of">As of</label>
+      <input type="date" id="as_of" name="as_of" value="{{ bs.as_of }}">
+      <label class="check"><input type="checkbox" name="all" value="1" {% if show_all %}checked{% endif %}> Show zero balances</label>
+      <button type="submit" class="btn btn-secondary">Update</button>
+    </form>
+  </div>
+
+  <dl class="stats">
+    <div class="card"><dt>Assets</dt><dd>{{ bs.total_assets | money }}</dd></div>
+    <div class="card"><dt>Liabilities</dt><dd>{{ bs.total_liabilities | money }}</dd></div>
+    <div class="card"><dt>Net worth (assets − liabilities)</dt><dd{% if bs.net_worth < 0 %} class="net-negative"{% endif %}>{{ bs.net_worth | money }}</dd></div>
+  </dl>
+
+  <div class="banners">
+    {% if bs.is_balanced %}
+    <div class="banner banner-ok" role="status">
+      <strong>✓ Assets equal liabilities plus equity</strong>
+      <span>Assets {{ bs.total_assets | money }} = Liabilities {{ bs.total_liabilities | money }} + Equity {{ bs.total_equity | money }}</span>
+    </div>
+    {% else %}
+    <div class="banner banner-error" role="alert">
+      <strong>Assets don't equal liabilities plus equity (off by {{ bs.difference | abs | money }})</strong>
+      <span>Assets {{ bs.total_assets | money }} ≠ Liabilities {{ bs.total_liabilities | money }} + Equity {{ bs.total_equity | money }}. This shouldn't be possible; please report it as a bug.</span>
+    </div>
+    {% endif %}
+  </div>
+
+  <section class="panel" aria-labelledby="sheet-heading">
+    <div class="panel-head"><h2 id="sheet-heading">Statement of financial position</h2></div>
+    <div class="table-scroll">
+      <table class="t statement balance-sheet">
+        <thead>
+          <tr>
+            <th scope="col" style="width: 70%">Account</th>
+            <th scope="col" style="width: 30%" class="num">Balance</th>
+          </tr>
+        </thead>
+        {% for key, title, rows, total in sections %}
+        <tbody class="sheet-{{ key }}">
+          <tr class="section-head"><th scope="rowgroup" colspan="2">{{ title }}</th></tr>
+          {% for b in rows %}
+          <tr>
+            <th scope="row"><a href="{{ url_for('entries.journal', account=b.account_id) }}">{{ b.name }}</a></th>
+            <td class="num{% if b.balance < 0 %} net-negative{% endif %}">{{ b.balance | money }}</td>
+          </tr>
+          {% endfor %}
+          {% if key == 'equity' %}
+          <tr class="computed-row">
+            <th scope="row">Earnings to date <span class="small muted">(income − expenses, computed; not posted)</span></th>
+            <td class="num{% if bs.earnings_to_date < 0 %} net-negative{% endif %}">{{ bs.earnings_to_date | money }}</td>
+          </tr>
+          {% elif not rows %}
+          <tr><td colspan="2" class="muted section-empty">No {{ title | lower }} with a balance on {{ bs.as_of }}.</td></tr>
+          {% endif %}
+          <tr class="total-row">
+            <th scope="row">Total {{ title | lower }}</th>
+            <td class="num">{{ total | money }}</td>
+          </tr>
+        </tbody>
+        {% endfor %}
+        <tfoot>
+          <tr class="net-row">
+            <th scope="row">Liabilities + equity</th>
+            <td class="num">{{ bs.liabilities_and_equity | money }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </section>
+  <p class="muted small">Posted entries dated on or before {{ bs.as_of }}. Earnings to date is all posted income minus all posted expenses up to that date. It's worked out here, not posted: no closing entry is made. Net worth is assets minus liabilities, which is the same as total equity.</p>
+{% endblock %}

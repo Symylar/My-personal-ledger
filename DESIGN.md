@@ -12,7 +12,8 @@ This document describes **what was built**. The decisions made along the way, an
 | Expense tracker (§9) | Built (slices 19–27). Branch `main` |
 | Income recording (§10) | Built (slices 28–34). Branch `main` |
 | Login (§11) | Built (slices 35–38). Branch `main` |
-| Tests | 946, all passing (`python -m pytest`) |
+| Balance sheet (§12) | Built. Branch `main` |
+| Tests | 975, all passing (`python -m pytest`) |
 
 ---
 
@@ -742,3 +743,34 @@ Each slice is one commit with its own tests, and the full suite passed after eve
 | D106 | 37 | No lockout or rate limit. | The app listens only on `127.0.0.1`; anyone who can reach it is already on your computer. Listed in §8. | Lock after N failures |
 | D107 | 38 | The check is one `before_request` hook for the whole app, with a short allow-list (`/login`, static files). | A new page is protected by default; nothing to forget. | A decorator on each route |
 | D108 | 38 | Web tests sign in by setting the session's user id on a real user with a random password; the login tests use the real form. | The 845 existing tests keep testing their pages, not the login. | A setting that turns login off |
+
+## 12. Balance sheet
+
+**Books › Balance sheet** (`GET /reports/balance-sheet?as_of=&all=`) shows what you own and owe on a date. It's read-only and built on the existing `reports.balances_by_account`; the core files are untouched.
+
+### 12.1 What it shows
+
+| Part | Value |
+|---|---|
+| **Assets** | Each asset account's balance (debit-normal), then **Total assets** |
+| **Liabilities** | Each liability account's balance (credit-normal), then **Total liabilities** |
+| **Equity** | Each equity account's balance, then **Earnings to date**, then **Total equity** |
+| Earnings to date | All posted income − all posted expenses, dated on or before the as-of date. **Computed, never posted**: no closing entry |
+| **Net worth** | Total assets − total liabilities (a card at the top) |
+| Check | "✓ Assets equal liabilities plus equity", with the three figures; a red alert if they ever differ |
+
+The **as-of** date defaults to today. Only posted entries count, so drafts never do, and a reversal counts on its own date (D82). Accounts with a zero balance are hidden unless you tick "Show zero balances", as on the trial balance. A bad date gives the usual 400 page.
+
+### 12.2 Library
+
+`ledger.balance_sheet.balance_sheet(conn, as_of=None) -> BalanceSheet`, with `assets`, `liabilities`, `equity` (tuples of `AccountBalance`), `total_assets`, `total_liabilities`, `earnings_to_date`, `total_equity`, and the properties `net_worth`, `liabilities_and_equity`, `difference` and `is_balanced`.
+
+### 12.3 Decisions
+
+| # | Decision | Why | Alternative not taken |
+|---|---|---|---|
+| D110 | A new module, `ledger/balance_sheet.py`, instead of a function in `reports.py`. | Keeps the core files untouched (D64), and it only reads `balances_by_account`. | Add to `reports.py` |
+| D111 | Earnings to date is a **computed line under Equity**, from the same posted totals. Nothing is posted and no period is closed. | You asked for no closing entry; it's also what makes the sheet balance before any year-end close (§1, out of scope). | A closing entry into a Retained Earnings account |
+| D112 | Net worth is shown as its own figure even though it always equals total equity. | It's the number most people look for; the footnote says the two are the same. | Show only total equity |
+| D113 | The check is computed (`difference`), not assumed. If it ever fails, the page says by how much and calls it a bug, like the books check on Accounts (D58). | The database already guarantees balanced entries, so a failure would mean a real fault. | No check |
+| D114 | Its look reuses the summary's statement table (section headings, total rows, a final row in the footer). | One visual language for statements. | A new layout |
