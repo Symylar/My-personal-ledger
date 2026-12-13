@@ -7,3 +7,7 @@ Every error the library raises on purpose is a LedgerError, so callers
 
 class LedgerError(Exception):
     """Base class for all ledger errors."""
+
+
+class InvalidAmountError(LedgerError):
+    """An amount is not a valid whole number of minor units (or valid text)."""
