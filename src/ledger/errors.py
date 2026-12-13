@@ -46,3 +46,11 @@ class UnbalancedEntryError(InvalidEntryError):
             f"credits {format_amount(credits, thousands=True)} "
             f"(difference {format_amount(abs(debits - credits), thousands=True)})"
         )
+
+
+class EntryNotPostedError(LedgerError):
+    """The action needs a posted entry (e.g. reversing), but the entry is a draft."""
+
+
+class AlreadyReversedError(LedgerError):
+    """The entry has already been reversed; an entry can be reversed only once."""

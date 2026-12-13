@@ -13,7 +13,9 @@ from typing import Iterable, Sequence
 from ledger.db import transaction
 from ledger.errors import (
     AccountNotFoundError,
+    AlreadyReversedError,
     EntryNotFoundError,
+    EntryNotPostedError,
     InvalidEntryError,
     PostedEntryImmutableError,
     UnbalancedEntryError,
@@ -21,6 +23,11 @@ from ledger.errors import (
 from ledger.money import is_int_amount, require_int_amount
 
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _today() -> date:
+    """Today's local date. The single place the library asks for it, so tests can pin it."""
+    return date.today()
 
 
 def iso_date(value: date | str) -> str:
@@ -223,3 +230,29 @@ def record_entry(
         entry_id = create_draft(conn, entry_date, description, lines)
         post_entry(conn, entry_id)
     return entry_id
+
+
+def reverse_entry(
+    conn: sqlite3.Connection, entry_id: int, description: str | None = None
+) -> int:
+    """Correct a posted entry by posting its mirror image. Returns the new entry's id.
+
+    The reversal is always dated today, the day it is made, never the original
+    entry's date. Every line is copied with debit and credit swapped.
+    """
+    with transaction(conn):
+        original = get_entry(conn, entry_id)
+        if not original.is_posted:
+            raise EntryNotPostedError(
+                f"entry #{entry_id} is a draft; edit or delete it instead of reversing"
+            )
+        if original.reversed_by_entry_id is not None:
+            raise AlreadyReversedError(
+                f"entry #{entry_id} was already reversed by #{original.reversed_by_entry_id}"
+            )
+        if description is None:
+            description = f"Reversal of #{entry_id}: {original.description}"
+        swapped = [Line(l.account_id, debit=l.credit, credit=l.debit) for l in original.lines]
+        new_id = _insert_draft(conn, _today(), description, swapped, reverses_entry_id=entry_id)
+        post_entry(conn, new_id)
+    return new_id
