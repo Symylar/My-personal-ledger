@@ -14,7 +14,8 @@
          {% if request.endpoint == 'dashboard.index' %}aria-current="page"{% endif %}>Dashboard</a>
       <a href="{{ url_for('accounts.index') }}"
          {% if request.endpoint and request.endpoint.startswith('accounts.') %}aria-current="page"{% endif %}>Accounts</a>
-      {# Journal, Trial balance and New entry links arrive with their slices. #}
+      {# Journal and Trial balance links arrive with their slices. #}
+      <a class="btn nav-cta" href="{{ url_for('entries.new') }}">New entry</a>
     </nav>
   </header>
   <main class="page">

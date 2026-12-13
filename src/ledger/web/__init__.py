@@ -44,10 +44,11 @@ def create_app(config: dict | None = None) -> Flask:
     register_filters(app)
     register_error_handlers(app)
 
-    from ledger.web.routes import accounts, dashboard
+    from ledger.web.routes import accounts, dashboard, entries
 
     app.register_blueprint(dashboard.bp)
     app.register_blueprint(accounts.bp)
+    app.register_blueprint(entries.bp)
 
     @app.cli.command("init-db")
     @click.option("--seed", is_flag=True, help="Add the starter chart of accounts.")

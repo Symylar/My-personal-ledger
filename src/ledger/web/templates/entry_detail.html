@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Entry #{{ entry.id }}{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <h1>Entry #{{ entry.id }}</h1>
+    {% if entry.is_posted %}
+      <span class="chip chip-posted">Posted {{ entry.posted_at | replace('T', ' ') | replace('Z', ' UTC') }}</span>
+    {% else %}
+      <span class="chip chip-draft">Draft</span>
+    {% endif %}
+  </div>
+  <p class="entry-meta"><strong>{{ entry.entry_date }}</strong> · {{ entry.description }}</p>
+  {% if entry.reverses_entry_id %}
+    <p class="muted">Reverses <a href="{{ url_for('entries.detail', entry_id=entry.reverses_entry_id) }}">entry #{{ entry.reverses_entry_id }}</a>.</p>
+  {% endif %}
+  {% if entry.reversed_by_entry_id %}
+    <p class="muted">Reversed by <a href="{{ url_for('entries.detail', entry_id=entry.reversed_by_entry_id) }}">entry #{{ entry.reversed_by_entry_id }}</a>.</p>
+  {% endif %}
+
+  <section class="panel">
+    <div class="table-scroll">
+      <table class="t">
+        <thead>
+          <tr>
+            <th scope="col" style="width: 60%">Account</th>
+            <th scope="col" style="width: 20%" class="num">Debit</th>
+            <th scope="col" style="width: 20%" class="num">Credit</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for line in entry.lines %}
+          <tr>
+            <th scope="row">{{ names[line.account_id] }}</th>
+            <td class="num">{% if line.debit %}{{ line.debit | money }}{% endif %}</td>
+            <td class="num">{% if line.credit %}{{ line.credit | money }}{% endif %}</td>
+          </tr>
+          {% else %}
+          <tr><td>No lines yet.</td><td><br></td><td><br></td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Totals</th>
+            <td class="num">{{ entry.total_debit | money }}</td>
+            <td class="num">{{ entry.total_credit | money }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </section>
+  {% block actions %}{% endblock %}
+{% endblock %}
