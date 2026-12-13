@@ -177,7 +177,7 @@ Each slice is one small commit and leaves the test suite green. **I stop after e
 | 8 | Reports ✅ | `account_balance`, `trial_balance`, `account_type_frozen` | drafts excluded; normal-side signs correct per type; trial balance debits = credits; assets = liabilities + equity + (income − expenses); `as_of` cut-off |
 | 9 | Report queries for the interfaces ✅ | §6.7 functions | as listed in §6.7 |
 | 10 | **CLI (required)** ✅ | `cli.py`, §5 | see §5.3 |
-| 11 | *(optional)* Property test | Hypothesis | random balanced entries plus reversals always keep the trial balance balanced |
+| 11 | Property test (approved 2026-12-13) | Hypothesis (dev dependency only) | random balanced entries plus reversals always keep the trial balance balanced |
 
 Every rule in slices 4–6 is tested twice: through the Python API **and** through raw SQL.
 
@@ -361,7 +361,7 @@ Tests: `update_draft` refuses posted entries (in Python and through the trigger)
 
 ## 7. Decision log (decisions made during the build)
 
-The user asked me (2026-12-13) to make build decisions on my own for a 30-minute session and to record each one here for review. **Every row is open to review and can be reversed.**
+The user asked me (2026-12-13) to make build decisions on my own for a 30-minute session and to record each one here for review. **All of D1–D36 were reviewed and approved by the user on 2026-12-13.**
 
 | # | Slice | Decision | Why | Alternative not taken |
 |---|---|---|---|---|
