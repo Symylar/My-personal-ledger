@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Spending history{% endblock %}
+{% block title %}History{% endblock %}
 {% block content %}
   <div class="page-head">
-    <h1>Spending history <span class="muted">{{ labels[h.months[0]] }} – {{ labels[h.months[-1]] }}</span></h1>
+    <h1>History <span class="muted">{{ labels[h.months[0]] }} – {{ labels[h.months[-1]] }}</span></h1>
     <nav class="month-nav" aria-label="Choose period">
       <a class="btn btn-secondary" href="{{ url_for('spending.history', end=earlier) }}">← Earlier</a>
       {% if later %}<a class="btn btn-secondary" href="{{ url_for('spending.history', end=later) }}">Later →</a>{% endif %}
@@ -11,13 +11,20 @@
 
   <section class="panel chart-panel" aria-labelledby="chart-heading">
     <div class="panel-head">
-      <h2 id="chart-heading">Total spend per month</h2>
-      <span class="muted">12 months: {{ h.total | money }}</span>
+      <h2 id="chart-heading">Income and spend per month</h2>
+      <span class="muted">12 months: income {{ h.income_total | money }} · spend {{ h.total | money }}</span>
     </div>
     <figure class="chart">
+      {% set last = chart.slots[-1] %}
+      <ul class="chart-legend" aria-label="Legend">
+        <li><span class="swatch swatch-income" aria-hidden="true"></span>Income
+          <span class="muted">{{ labels[last.month][:3] }}: {{ last.income.value }}</span></li>
+        <li><span class="swatch swatch-spend" aria-hidden="true"></span>Spend
+          <span class="muted">{{ labels[last.month][:3] }}: {{ last.spend.value }}</span></li>
+      </ul>
       <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-labelledby="chart-heading chart-desc"
            preserveAspectRatio="xMidYMid meet">
-        <desc id="chart-desc">Bar chart of total spend for each month; the same numbers are in the table below.</desc>
+        <desc id="chart-desc">Bar chart with two bars per month, income then spend; the same numbers are in the tables below.</desc>
         <g class="grid">
           {% for t in chart.ticks %}
           <line x1="{{ chart.left }}" x2="{{ chart.right_edge }}" y1="{{ '%.1f' % t.y }}" y2="{{ '%.1f' % t.y }}"{% if loop.first %} class="baseline"{% endif %}></line>
@@ -25,26 +32,23 @@
           {% endfor %}
         </g>
         <g class="bars">
-          {% for b in chart.bars %}
-          <a href="{{ url_for('spending.summary', month=b.month) }}" class="bar-link">
-            <title>{{ b.title }}</title>
-            <rect class="hit" x="{{ '%.1f' % (b.x - 4) }}" y="{{ chart.ticks[-1].y }}" width="{{ '%.1f' % (b.width + 8) }}" height="{{ '%.1f' % (chart.baseline - chart.ticks[-1].y) }}"></rect>
-            {% if b.path %}<path class="bar{% if b is sameas chart.highlight %} bar-current{% endif %}" d="{{ b.path }}"></path>{% endif %}
-            <text class="month" x="{{ '%.1f' % (b.x + b.width / 2) }}" y="{{ chart.height - 12 }}" text-anchor="middle">{{ b.label }}</text>
+          {% for slot in chart.slots %}
+          <a href="{{ url_for('spending.summary', month=slot.month) }}" class="bar-link">
+            <title>{{ slot.title }}</title>
+            <rect class="hit" x="{{ '%.1f' % (slot.x - 4) }}" y="{{ chart.ticks[-1].y }}" width="{{ '%.1f' % (slot.width + 8) }}" height="{{ '%.1f' % (chart.baseline - chart.ticks[-1].y) }}"></rect>
+            {% if slot.income.path %}<path class="bar bar-income" d="{{ slot.income.path }}"></path>{% endif %}
+            {% if slot.spend.path %}<path class="bar bar-spend" d="{{ slot.spend.path }}"></path>{% endif %}
+            <text class="month" x="{{ '%.1f' % (slot.x + slot.width / 2) }}" y="{{ chart.height - 12 }}" text-anchor="middle">{{ slot.label }}</text>
           </a>
           {% endfor %}
-          {% if chart.highlight %}
-          <text class="value-label" x="{{ '%.1f' % (chart.highlight.x + chart.highlight.width / 2) }}"
-                y="{{ '%.1f' % (chart.highlight.y - 8) }}" text-anchor="middle">{{ chart.highlight.value }}</text>
-          {% endif %}
         </g>
       </svg>
-      <figcaption class="small muted">Hover a bar for its total; click it for that month's breakdown.</figcaption>
+      <figcaption class="small muted">Hover a month for its income, spend and net; click it for that month's summary.</figcaption>
     </figure>
   </section>
 
   <section class="panel">
-    <div class="panel-head"><h2>By category</h2></div>
+    <div class="panel-head"><h2>Spending by category</h2></div>
     {% if h.categories %}
     <div class="table-scroll">
       <table class="t history-table">
@@ -66,16 +70,61 @@
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row">Total</th>
+            <th scope="row">Total spend</th>
             {% for t in h.totals %}<td class="num">{{ t | money }}</td>{% endfor %}
             <td class="num">{{ h.total | money }}</td>
+          </tr>
+          <tr class="income-row">
+            <th scope="row">Income</th>
+            {% for t in h.income_totals %}<td class="num">{{ t | money }}</td>{% endfor %}
+            <td class="num">{{ h.income_total | money }}</td>
+          </tr>
+          <tr class="net-row">
+            <th scope="row">Net</th>
+            {% for n in h.nets %}<td class="num{% if n < 0 %} net-negative{% endif %}">{{ n | money }}</td>{% endfor %}
+            <td class="num{% if h.net_total < 0 %} net-negative{% endif %}">{{ h.net_total | money }}</td>
           </tr>
         </tfoot>
       </table>
     </div>
     {% else %}
-      <p class="empty">No spending in these 12 months.</p>
+      <p class="empty">No spending in these 12 months.{% if h.income_total %} Income: {{ h.income_total | money }}.{% endif %}</p>
     {% endif %}
   </section>
-  <p class="muted small">Posted entries only, net of refunds and reversals. Months run {{ labels[h.months[0]] }} to {{ labels[h.months[-1]] }}.</p>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Income by account</h2></div>
+    {% if h.income_categories %}
+    <div class="table-scroll">
+      <table class="t history-table income-history">
+        <thead>
+          <tr>
+            <th scope="col">Income account</th>
+            {% for m in h.months %}<th scope="col" class="num"><a href="{{ url_for('spending.summary', month=m) }}">{{ labels[m][:3] }} {{ m[2:4] }}</a></th>{% endfor %}
+            <th scope="col" class="num">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in h.income_categories %}
+          <tr>
+            <th scope="row"><a href="{{ url_for('entries.journal', account=c.account_id) }}">{{ c.name }}</a></th>
+            {% for a in c.amounts %}<td class="num{% if not a %} muted{% endif %}">{{ a | money if a else '–' }}</td>{% endfor %}
+            <td class="num"><strong>{{ c.total | money }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Total income</th>
+            {% for t in h.income_totals %}<td class="num">{{ t | money }}</td>{% endfor %}
+            <td class="num">{{ h.income_total | money }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    {% else %}
+      <p class="empty">No income in these 12 months.</p>
+    {% endif %}
+  </section>
+  <p class="muted small">Posted entries only, net of refunds and reversals. Net is income minus spend. Months run {{ labels[h.months[0]] }} to {{ labels[h.months[-1]] }}.</p>
 {% endblock %}

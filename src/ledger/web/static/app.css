@@ -144,6 +144,15 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .chart .bar-link:hover .bar, .chart .bar-link:focus .bar { opacity: 1; }
 .chart .bar-link:hover .month, .chart .bar-link:focus .month { fill: var(--ink); }
 .chart .value-label { fill: var(--ink); font-weight: 600; }
+/* Income beside spend: categorical slots 1 and 2 of the validated reference palette. */
+.chart { --series-income: #2a78d6; --series-spend: #eb6834; }
+.chart .bar-income { fill: var(--series-income); opacity: 1; }
+.chart .bar-spend { fill: var(--series-spend); opacity: 1; }
+.chart-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 0 8px; padding: 0; font-size: 14px; }
+.chart-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.swatch-income { background: var(--series-income); }
+.swatch-spend { background: var(--series-spend); }
 .chart figcaption { margin-top: 6px; }
 .history-table { min-width: 1100px; }
 .history-table th, .history-table td { padding: 10px 10px; font-size: 14px; }

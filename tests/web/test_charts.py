@@ -2,7 +2,7 @@
 
 import pytest
 
-from ledger.web.charts import PLOT_H, TOP, bar_chart, nice_step, short_rupees
+from ledger.web.charts import BAR_GAP, PLOT_H, TOP, bar_chart, income_spend_chart, nice_step, short_rupees
 
 MONTHS = tuple(f"2026-{m:02d}" for m in range(1, 13))
 
@@ -58,3 +58,44 @@ def test_labels_and_tooltips():
 def test_rounded_top_path():
     c = bar_chart(MONTHS[:1], (1000,))
     assert c.bars[0].path.startswith("M") and "Q" in c.bars[0].path
+
+
+# --- income beside spend ---------------------------------------------------------------
+
+def test_income_spend_chart_shares_one_scale():
+    income = (400_000,) + (0,) * 11
+    spend = (100_000,) * 12
+    c = income_spend_chart(MONTHS, income, spend)
+    assert len(c.slots) == 12 and [t.label for t in c.ticks] == ["₹0", "₹1k", "₹2k", "₹3k", "₹4k"]
+    first = c.slots[0]
+    assert first.income.y == pytest.approx(c.ticks[-1].y)  # biggest value reaches the top tick
+    assert first.spend.height == pytest.approx(PLOT_H / 4)
+    assert c.slots[1].income.height == 0 and c.slots[1].income.path == ""
+
+
+def test_income_bar_comes_first_with_a_gap():
+    c = income_spend_chart(MONTHS, (1,) * 12, (1,) * 12)
+    for slot in c.slots:
+        assert slot.income.x + slot.income.width + BAR_GAP == pytest.approx(slot.spend.x)
+        assert slot.spend.x + slot.spend.width == pytest.approx(slot.x + slot.width)
+    for a, b in zip(c.slots, c.slots[1:]):
+        assert a.x + a.width < b.x  # months don't touch
+    assert c.slots[0].x >= c.left and c.slots[-1].x + c.slots[-1].width <= c.right_edge
+
+
+def test_income_spend_tooltips_and_labels():
+    c = income_spend_chart(("2025-12", "2026-01"), (850_000, 0), (523_000, -500))
+    assert c.slots[0].title == "December 2025: income ₹8,500.00, spend ₹5,230.00, net ₹3,270.00"
+    assert [s.label for s in c.slots] == ["Dec '25", "Jan '26"]
+    assert c.slots[1].spend.height == 0 and c.slots[1].spend.value == "-₹5.00"  # net refund: no bar
+
+
+def test_income_spend_chart_all_zero():
+    c = income_spend_chart(MONTHS, (0,) * 12, (0,) * 12)
+    assert all(s.income.path == s.spend.path == "" for s in c.slots)
+    assert [t.label for t in c.ticks] == ["₹0", "₹1k"]
+
+
+def test_income_spend_chart_needs_equal_lengths():
+    with pytest.raises(ValueError):
+        income_spend_chart(MONTHS, (0,), (0,) * 12)

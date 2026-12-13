@@ -238,3 +238,23 @@ def test_income_amounts_are_ints(conn, acc):
     earn(conn, acc, "2026-12-01", "Salary", 123)
     s = monthly_summary(conn, "2026-12")
     assert all(type(v) is int for v in (s.income_total, s.previous_income_total, s.net, s.income_rows[0].amount))
+
+
+def test_history_has_income_beside_spend(conn, acc):
+    earn(conn, acc, "2026-11-01", "Salary", 8000000)
+    earn(conn, acc, "2026-12-01", "Salary", 8500000)
+    earn(conn, acc, "2026-12-15", "Interest", 5000)
+    spend(conn, acc, "2026-12-03", "Groceries", 500000)
+    h = spending_history(conn, "2026-12")
+    assert h.income_totals[-2:] == (8000000, 8505000) and h.income_totals[:10] == (0,) * 10
+    assert [(c.name, c.total) for c in h.income_categories] == [("Salary", 16500000), ("Interest", 5000)]
+    assert h.income_total == 16505000 and h.total == 500000
+    assert h.nets[-2:] == (8000000, 8005000) and h.net_total == 16005000
+
+
+def test_history_income_matches_monthly_summaries(conn, acc):
+    earn(conn, acc, "2026-10-01", "Salary", 100)
+    earn(conn, acc, "2026-12-01", "Other Income", 300)
+    h = spending_history(conn, "2026-12", months=3)
+    for month, income in zip(h.months, h.income_totals):
+        assert monthly_summary(conn, month).income_total == income

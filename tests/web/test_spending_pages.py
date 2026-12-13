@@ -154,13 +154,38 @@ def test_history_page(client, books, acc):
     assert "January 2026 – December 2026" in html
     assert "<svg" in html and "<script" not in html
     assert html.count('class="bar-link"') == 12
-    assert html.count('class="bar') - html.count('class="bar-link"') == 3  # three months with spending
-    assert "<title>December 2026: ₹5,230.00</title>" in html
-    assert 'class="value-label"' in html and ">₹5,230.00</text>" in html
+    assert html.count('class="bar bar-spend"') == 2  # two months with spending
+    assert html.count('class="bar bar-income"') == 0  # and no income
+    assert "<title>December 2026: income ₹0.00, spend ₹5,230.00, net -₹5,230.00</title>" in html
+    legend = html[html.index('class="chart-legend"'):html.index("</ul>", html.index('class="chart-legend"'))]
+    assert "Income" in legend and "Spend" in legend and "Dec: ₹5,230.00" in legend  # latest month, labelled directly
     t = table(html)
     assert "Groceries" in t and "Dining Out" in t and "Transport" in t
     assert "₹10,730.00" in t  # 12-month total
     assert '/spending?month=2026-11' in html  # bars and headers link to the month
+
+
+def test_history_shows_income_beside_spend(client, earnings):
+    html = client.get("/spending/history").get_data(as_text=True)
+    assert html.count('class="bar bar-income"') == 2 and html.count('class="bar bar-spend"') == 2
+    assert "<title>December 2026: income ₹85,120.00, spend ₹5,230.00, net ₹79,890.00</title>" in html
+    assert "12 months: income ₹1,65,120.00 · spend ₹10,730.00" in html
+    t = table(html)
+    tfoot = t[t.index("<tfoot>"):]
+    income_row = tfoot[tfoot.index("Income"):tfoot.index("</tr>", tfoot.index("Income"))]
+    assert "₹80,000.00" in income_row and "₹85,120.00" in income_row and "₹1,65,120.00" in income_row
+    net_row = tfoot[tfoot.index(">Net<"):]
+    assert "₹74,500.00" in net_row and "₹79,890.00" in net_row and "₹1,54,390.00" in net_row
+    start = html.index('class="t history-table income-history"')
+    income_table = html[start:html.index("</table>", start)]
+    assert income_table.index("Salary") < income_table.index("Interest")
+
+
+def test_history_negative_net_is_marked(client, books):
+    html = client.get("/spending/history").get_data(as_text=True)
+    t = table(html)
+    assert '<td class="num net-negative">-₹5,230.00</td>' in t[t.index("<tfoot>"):]
+    assert "No income in these 12 months" in html
 
 
 def test_history_other_period(client, books):

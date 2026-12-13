@@ -104,3 +104,67 @@ def bar_chart(months: tuple[str, ...], totals: tuple[int, ...]) -> BarChart:
                         f"{month_label(month)}: {value}", value, _rounded_top(x, y, bar_w, h)))
     ticks = tuple(Tick(baseline - PLOT_H * k / steps, short_rupees(step * k)) for k in range(steps + 1))
     return BarChart(WIDTH, HEIGHT, LEFT, WIDTH - RIGHT, baseline, tuple(bars), ticks, bars[-1] if bars else None)
+
+
+# --- income beside spend (§10.6) -----------------------------------------------------------
+
+BAR_GAP = 2  # px of surface between the income and spend bars of a month
+
+
+@dataclass(frozen=True)
+class Slot:
+    """One month: its income bar, its spend bar, and the hover/click area around both."""
+
+    month: str
+    x: float  # left edge of the pair
+    width: float  # width of the pair
+    label: str  # month under the bars
+    title: str  # tooltip with both amounts and the net
+    income: Bar
+    spend: Bar
+
+
+@dataclass(frozen=True)
+class GroupedBarChart:
+    width: int
+    height: int
+    left: int
+    right_edge: int
+    baseline: float
+    slots: tuple[Slot, ...]
+    ticks: tuple[Tick, ...]
+
+
+def income_spend_chart(months: tuple[str, ...], income: tuple[int, ...], spend: tuple[int, ...]) -> GroupedBarChart:
+    """Geometry for two bars per month, income then spend, on one shared scale.
+
+    Negative months (net refunds or reversals) draw no bar, as in bar_chart.
+    """
+    if not len(months) == len(income) == len(spend):
+        raise ValueError("months, income and spend must be the same length")
+    top_value = max([0, *income, *spend])
+    step = nice_step(top_value)
+    steps = max(1, -(-top_value // step))
+    scale_max = step * steps
+    baseline = TOP + PLOT_H
+    slot_w = PLOT_W / max(1, len(months))
+    pair_w = slot_w * (1 - GAP_RATIO)
+    bar_w = (pair_w - BAR_GAP) / 2
+
+    def bar(month: str, x: float, total: int, first: bool, series: str) -> Bar:
+        h = PLOT_H * max(total, 0) / scale_max
+        y = baseline - h
+        value = format_inr(total)
+        return Bar(month, x, y, bar_w, h, _month_tick_label(month, first),
+                   f"{series} {value}", value, _rounded_top(x, y, bar_w, h))
+
+    slots = []
+    for i, (month, earned, spent) in enumerate(zip(months, income, spend)):
+        x = LEFT + i * slot_w + (slot_w - pair_w) / 2
+        income_bar = bar(month, x, earned, i == 0, "income")
+        spend_bar = bar(month, x + bar_w + BAR_GAP, spent, i == 0, "spend")
+        title = (f"{month_label(month)}: income {income_bar.value}, spend {spend_bar.value}, "
+                 f"net {format_inr(earned - spent)}")
+        slots.append(Slot(month, x, pair_w, income_bar.label, title, income_bar, spend_bar))
+    ticks = tuple(Tick(baseline - PLOT_H * k / steps, short_rupees(step * k)) for k in range(steps + 1))
+    return GroupedBarChart(WIDTH, HEIGHT, LEFT, WIDTH - RIGHT, baseline, tuple(slots), ticks)

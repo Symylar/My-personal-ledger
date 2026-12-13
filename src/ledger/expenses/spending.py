@@ -166,26 +166,47 @@ class CategoryHistory:
 @dataclass(frozen=True)
 class SpendingHistory:
     months: tuple[str, ...]  # oldest first
-    totals: tuple[int, ...]  # one per month
-    categories: tuple[CategoryHistory, ...]  # accounts with any spend in the period, biggest first
+    totals: tuple[int, ...]  # spend, one per month
+    categories: tuple[CategoryHistory, ...]  # expense accounts with any spend in the period, biggest first
+    income_totals: tuple[int, ...] = ()  # income, one per month
+    income_categories: tuple[CategoryHistory, ...] = ()  # income accounts with any income, biggest first
 
     @property
     def total(self) -> int:
         return sum(self.totals)
 
+    @property
+    def income_total(self) -> int:
+        return sum(self.income_totals)
+
+    @property
+    def nets(self) -> tuple[int, ...]:
+        """Income minus spend, one per month."""
+        return tuple(i - t for i, t in zip(self.income_totals, self.totals))
+
+    @property
+    def net_total(self) -> int:
+        return self.income_total - self.total
+
 
 def spending_history(conn: sqlite3.Connection, end_month: str | date, months: int = 12) -> SpendingHistory:
-    """Total and per-category spend for each of the `months` months ending at end_month."""
+    """Spend and income, in total and per account, for each of the `months` months ending at end_month."""
     if not isinstance(months, int) or isinstance(months, bool) or months < 1:
         raise InvalidMonthError(f"months must be a positive integer, got {months!r}")
     end_month = parse_month(end_month)
     span = tuple(shift_month(end_month, i - months + 1) for i in range(months))
-    spend = _spend_by_month(conn, span[0], span[-1])
-    categories = []
-    for account in list_accounts(conn, type="expense"):
-        amounts = tuple(spend.get((account.id, m), 0) for m in span)
-        if any(amounts):
-            categories.append(CategoryHistory(account.id, account.name, amounts))
-    categories.sort(key=lambda c: (-c.total, c.name.lower()))
-    totals = tuple(sum(c.amounts[i] for c in categories) for i in range(months))
-    return SpendingHistory(months=span, totals=totals, categories=tuple(categories))
+
+    def per_account(type_: str) -> tuple[tuple[CategoryHistory, ...], tuple[int, ...]]:
+        amounts_by = _net_by_month(conn, span[0], span[-1], type_)
+        found = []
+        for account in list_accounts(conn, type=type_):
+            amounts = tuple(amounts_by.get((account.id, m), 0) for m in span)
+            if any(amounts):
+                found.append(CategoryHistory(account.id, account.name, amounts))
+        found.sort(key=lambda c: (-c.total, c.name.lower()))
+        return tuple(found), tuple(sum(c.amounts[i] for c in found) for i in range(months))
+
+    categories, totals = per_account(EXPENSE)
+    income_categories, income_totals = per_account(INCOME)
+    return SpendingHistory(months=span, totals=totals, categories=categories,
+                           income_totals=income_totals, income_categories=income_categories)

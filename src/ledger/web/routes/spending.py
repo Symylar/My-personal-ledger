@@ -1,4 +1,4 @@
-"""Spending pages: the monthly summary and the 12-month history."""
+"""Summary pages: the monthly summary and the 12-month history, spend and income."""
 
 from flask import Blueprint, render_template, request
 
@@ -10,7 +10,7 @@ from ledger.expenses.spending import (
     shift_month,
     spending_history,
 )
-from ledger.web.charts import bar_chart
+from ledger.web.charts import income_spend_chart
 from ledger.web.db import get_conn
 
 bp = Blueprint("spending", __name__)
@@ -44,7 +44,7 @@ def history():
     return render_template(
         "history.html",
         h=h,
-        chart=bar_chart(h.months, h.totals),
+        chart=income_spend_chart(h.months, h.income_totals, h.totals),
         labels={m: month_label(m) for m in h.months},
         end=end,
         earlier=shift_month(end, -12),
