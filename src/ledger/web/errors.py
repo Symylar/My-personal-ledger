@@ -10,6 +10,7 @@ import sqlite3
 from flask import Flask, render_template
 from flask_wtf.csrf import CSRFError
 
+from ledger.expenses.errors import RuleNotFoundError
 from ledger.errors import (
     AccountNotFoundError,
     AlreadyReversedError,
@@ -21,7 +22,7 @@ from ledger.errors import (
 
 log = logging.getLogger(__name__)
 
-NOT_FOUND = (EntryNotFoundError, AccountNotFoundError)
+NOT_FOUND = (EntryNotFoundError, AccountNotFoundError, RuleNotFoundError)
 CONFLICT = (PostedEntryImmutableError, EntryNotPostedError, AlreadyReversedError)
 
 

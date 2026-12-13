@@ -6,6 +6,7 @@ from pathlib import Path
 from flask import Flask, current_app, g, render_template
 
 from ledger.db import connect
+from ledger.expenses import init_expense_schema
 
 
 class LedgerMissing(Exception):
@@ -18,6 +19,10 @@ def get_conn() -> sqlite3.Connection:
         if not Path(path).exists():
             raise LedgerMissing(path)
         g.conn = connect(path)
+        if not current_app.extensions.get("expense_schema_ready"):
+            # Existing ledgers get the expense tracker's tables on first use.
+            init_expense_schema(g.conn)
+            current_app.extensions["expense_schema_ready"] = True
     return g.conn
 
 
