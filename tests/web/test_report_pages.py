@@ -81,9 +81,9 @@ def test_dashboard_totals_match_reports(client, books):
     conn, _, _ = books
     t = totals_by_type(conn)
     html = client.get("/").get_data(as_text=True)
-    assert "<dt>Assets</dt><dd>9,200.00</dd>" in html and t["asset"] == 920000
-    assert "<dt>Income</dt><dd>4,200.00</dd>" in html
-    assert "<dt>Expenses</dt><dd>0.00</dd>" in html  # groceries reversed; draft not counted
+    assert "<dt>Assets</dt><dd>₹9,200.00</dd>" in html and t["asset"] == 920000
+    assert "<dt>Income</dt><dd>₹4,200.00</dd>" in html
+    assert "<dt>Expenses</dt><dd>₹0.00</dd>" in html  # groceries reversed; draft not counted
     assert "The books balance" in html
 
 

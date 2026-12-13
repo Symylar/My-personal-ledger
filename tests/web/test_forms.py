@@ -75,3 +75,15 @@ def test_unbalanced_lines_still_parse():
 def test_typed_totals_ignore_bad_values():
     rows = [{"account_id": "", "debit": "10", "credit": ""}, {"account_id": "", "debit": "x", "credit": "2.50"}]
     assert typed_totals(rows) == (1000, 250)
+
+
+def test_indian_grouping_and_rupee_sign_accepted():
+    f = parse_entry_form(_form([("6", "₹1,00,000", ""), ("1", "", "100,000.00")]))
+    assert f.ok
+    assert f.lines == [Line(6, debit=10000000), Line(1, credit=10000000)]
+    assert typed_totals(f.rows) == (10000000, 10000000)
+
+
+def test_badly_grouped_amount_is_explained():
+    f = parse_entry_form(_form([("6", "1,00,00", ""), ("1", "", "1")]))
+    assert "1,00,000" in f.row_error(0)

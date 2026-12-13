@@ -69,5 +69,6 @@ def test_init_db_command(tmp_path):
 
 
 def test_money_filter():
-    assert money(123456789) == "1,234,567.89"
-    assert money(-5) == "-0.05"
+    assert money(123456789) == "₹12,34,567.89"  # rupee sign, Indian grouping
+    assert money(10000000) == "₹1,00,000.00"
+    assert money(-5) == "-₹0.05"

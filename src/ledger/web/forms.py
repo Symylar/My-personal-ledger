@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from ledger.entries import Line, iso_date
 from ledger.errors import InvalidAmountError, LedgerError
-from ledger.money import parse_amount
+from ledger.inr import parse_inr_amount
 
 
 def blank_row() -> dict:
@@ -45,10 +45,10 @@ def _parse_row(row: dict) -> Line:
     if not debit_text and not credit_text:
         raise LedgerError("Enter an amount in Debit or Credit.")
     try:
-        amount = parse_amount(debit_text or credit_text)
+        amount = parse_inr_amount(debit_text or credit_text)
     except InvalidAmountError:
         raise LedgerError(
-            f"“{debit_text or credit_text}” isn't a valid amount. Use digits with up to 2 decimals, like 54.20."
+            f"“{debit_text or credit_text}” isn't a valid amount. Use digits with up to 2 decimals, like 54.20 or 1,00,000."
         ) from None
     if amount <= 0:
         raise LedgerError("Amounts must be more than zero.")
@@ -95,7 +95,7 @@ def typed_totals(rows: list[dict]) -> tuple[int, int]:
     for row in rows:
         for side in totals:
             try:
-                totals[side] += max(parse_amount(row[side]), 0) if row[side].strip() else 0
+                totals[side] += max(parse_inr_amount(row[side]), 0) if row[side].strip() else 0
             except InvalidAmountError:
                 pass
     return totals["debit"], totals["credit"]

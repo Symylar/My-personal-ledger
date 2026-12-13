@@ -111,8 +111,8 @@ def test_add_line_without_javascript(client, ids, db_path):
 def test_totals_shown_for_typed_amounts(client, ids):
     resp = client.post("/entries", data=entry_data(ids, [("Groceries", "50", ""), ("Checking", "", "45")]))
     html = resp.get_data(as_text=True)
-    assert 'id="debit-total">50.00<' in html and 'id="credit-total">45.00<' in html
-    assert "Difference 5.00" in html
+    assert 'id="debit-total">₹50.00<' in html and 'id="credit-total">₹45.00<' in html
+    assert "Difference ₹5.00" in html
 
 
 def test_entry_detail_missing_is_404(client):

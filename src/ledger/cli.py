@@ -16,7 +16,7 @@ from ledger.accounts import ACCOUNT_TYPES, create_account, get_account_by_name, 
 from ledger.db import DEFAULT_DB, connect, init_schema
 from ledger.entries import ENTRY_STATUSES, Line
 from ledger.errors import LedgerError
-from ledger.money import format_amount, parse_amount
+from ledger.inr import format_inr, parse_inr_amount
 from ledger.seed import seed_chart_of_accounts
 
 
@@ -26,7 +26,7 @@ class CliError(LedgerError):
 
 
 def _money(minor: int) -> str:
-    return format_amount(minor, thousands=True)
+    return format_inr(minor, symbol=False)  # no ₹: not every console can print it
 
 
 def _table(headers: list[str], rows: list[list[str]], right: set[int] = frozenset()) -> str:
@@ -79,7 +79,7 @@ def _lines_from_args(conn, debits, credits) -> list[Line]:
     for side, pairs in (("debit", debits or []), ("credit", credits or [])):
         for name, amount_text in pairs:
             account = get_account_by_name(conn, name)
-            lines.append(Line(account.id, **{side: parse_amount(amount_text)}))
+            lines.append(Line(account.id, **{side: parse_inr_amount(amount_text)}))
     return lines
 
 

@@ -302,3 +302,11 @@ def test_not_equal_sign_falls_back_on_limited_consoles():
 
     assert _printable("debits 1.00 ≠ credits 2.00", Cp1252()) == "debits 1.00 != credits 2.00"
     assert _printable("debits 1.00 ≠ credits 2.00", Utf8()) == "debits 1.00 ≠ credits 2.00"
+
+
+def test_entry_add_accepts_indian_grouping_and_shows_it(seeded, db):
+    code, out, _ = seeded("entry", "add", "--desc", "Rent", "--debit", "Rent", "1,00,000",
+                          "--credit", "Checking", "₹1,00,000.00")
+    assert code == 0, out
+    code, out, _ = seeded("trial-balance")
+    assert "1,00,000.00" in out and "₹" not in out  # Indian grouping, no rupee sign on the console
