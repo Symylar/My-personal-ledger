@@ -1,0 +1,357 @@
+# Personal Ledger: Design
+
+A small personal finance tracker on a double-entry ledger.
+Python, SQLite and pytest, with a command-line tool and a simple local web UI on top.
+
+| Part | Status |
+|---|---|
+| Back-end design (§2–§4) | **Approved** 2026-12-13, with changes: CLI required, reversal dated the day it's made, starter chart of accounts |
+| CLI (§5) | **Approved** as a required slice |
+| Web UI (§6) | Back-end additions (§6.7) approved; CSRF approach still open |
+| Implementation | Slices 0–1 done on branch `backend`. Each later slice waits for a go-ahead |
+
+---
+
+## 1. Requirements and decisions
+
+**Rules the design must enforce**
+- Five account types: asset, liability, equity, income, expense.
+- A journal entry has a header (date, description) and two or more lines.
+- Each line has an account and either a debit or a credit amount.
+- An entry can only be posted if total debits equal total credits.
+- Posted entries are never edited or deleted. Corrections are made with a reversing entry.
+- Amounts are integers in the smallest currency unit, never floats.
+
+**Decisions**
+
+| Topic | Decision |
+|---|---|
+| Drafts | Keep. Entries go `draft → posted`, and the database guards the posting step. |
+| Currency | One currency, 2 decimal places. `12.34` is stored as `1234`. |
+| Reversal date | **Always the day the reversal is made** (today). Never the original entry's date, and the caller can't choose it. |
+| Account names | Flat names only (e.g. `Groceries`, `Checking`), no hierarchy. |
+| Starter accounts | A personal-finance chart of accounts can be seeded (§3.1). |
+| Interfaces | A Python library, a **command-line tool (required)**, and a simple local web UI (Flask). |
+
+**Rules are enforced twice.**
+1. In Python, before any write, with clear errors (`UnbalancedEntryError: debits 50.00 ≠ credits 45.00`).
+2. In SQLite (`CHECK` constraints and triggers) as a backstop, so even raw SQL can't post an unbalanced entry or change a posted one.
+
+### Out of scope
+
+- **Multi-currency.** One currency only. No exchange rates and no per-currency balancing.
+- **Tax.** No tax categories, tax calculations or tax reports.
+- **Period close.** No closing of months or years, no locked periods and no transfer of income and expenses into equity. Reports compute from all posted entries up to an optional `as_of` date.
+
+---
+
+## 2. Database schema
+
+```sql
+-- Every connection: PRAGMA foreign_keys = ON;  (SQLite defaults it OFF)
+
+CREATE TABLE accounts (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT    NOT NULL UNIQUE,
+    type        TEXT    NOT NULL
+                CHECK (type IN ('asset','liability','equity','income','expense')),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE journal_entries (
+    id                 INTEGER PRIMARY KEY,
+    entry_date         TEXT    NOT NULL CHECK (date(entry_date) IS entry_date), -- strict YYYY-MM-DD
+    description        TEXT    NOT NULL CHECK (length(trim(description)) > 0),
+    status             TEXT    NOT NULL DEFAULT 'draft'
+                       CHECK (status IN ('draft','posted')),
+    posted_at          TEXT,
+    reverses_entry_id  INTEGER UNIQUE REFERENCES journal_entries(id),
+    CHECK ((status = 'posted') = (posted_at IS NOT NULL))
+);
+
+CREATE TABLE journal_lines (
+    id          INTEGER PRIMARY KEY,
+    entry_id    INTEGER NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
+    account_id  INTEGER NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+    debit       INTEGER NOT NULL DEFAULT 0 CHECK (typeof(debit)  = 'integer' AND debit  >= 0),
+    credit      INTEGER NOT NULL DEFAULT 0 CHECK (typeof(credit) = 'integer' AND credit >= 0),
+    CHECK ((debit > 0 AND credit = 0) OR (debit = 0 AND credit > 0))   -- exactly one side
+);
+CREATE INDEX ix_lines_entry   ON journal_lines(entry_id);
+CREATE INDEX ix_lines_account ON journal_lines(account_id);
+```
+
+### Triggers
+
+| Trigger | Fires on | Blocks when |
+|---|---|---|
+| `entry_insert_as_draft` | `BEFORE INSERT` on entries | `NEW.status <> 'draft'`. Every entry must start as a draft, so the post guard always runs |
+| `entry_post_guard` | `BEFORE UPDATE OF status` on entries, when `NEW.status='posted'` | fewer than 2 lines, or `SUM(debit) ≠ SUM(credit)` |
+| `entry_no_update_posted` | `BEFORE UPDATE` on entries, when `OLD.status='posted'` | always |
+| `entry_no_delete_posted` | `BEFORE DELETE` on entries, when `OLD.status='posted'` | always |
+| `line_no_change_posted` | `BEFORE INSERT/UPDATE/DELETE` on lines | the parent entry is posted |
+| `account_type_frozen` | `BEFORE UPDATE OF type` on accounts | the account has any lines |
+
+### Why these choices
+- **Separate `debit` and `credit` columns** match the rule "either a debit or a credit" word for word, and a `CHECK` can enforce it.
+- **`typeof(...) = 'integer'`** stops SQLite's type affinity from quietly storing `12.5` as a REAL.
+- **`reverses_entry_id UNIQUE`**: an entry can be reversed at most once.
+- **`ON DELETE RESTRICT`** on accounts: an account with lines can't be deleted.
+- **Account type frozen once used**: changing it would rewrite past reports.
+- **`entry_insert_as_draft`**: without it, raw SQL could insert an entry that is already posted and has no lines, which would get around the post guard.
+
+---
+
+## 3. Library modules and functions
+
+```
+src/ledger/
+  db.py        connect(path) -> Connection        # foreign keys on, autocommit, sqlite3.Row
+               init_schema(conn)                  # idempotent
+               transaction(conn)                  # context manager; nested use joins the outer one
+  money.py     parse_amount(text: str) -> int     # "12.34" -> 1234 via Decimal; rejects "1.234"
+               format_amount(minor: int, *, thousands=False) -> str   # 1234 -> "12.34"
+  accounts.py  create_account(conn, name, type) -> int
+               get_account(conn, id)
+               get_account_by_name(conn, name)    # used by the CLI
+               list_accounts(conn, type=None)
+  seed.py      STARTER_ACCOUNTS                   # (name, type) pairs, §3.1
+               seed_chart_of_accounts(conn) -> int   # creates the missing ones, returns the count
+  entries.py   Line(account_id, debit=0, credit=0) # frozen dataclass; checks itself
+               validate_lines(lines) -> None      # pure: >=2 lines, one side each, ints, balanced
+               create_draft(conn, date, description, lines) -> entry_id
+               delete_draft(conn, entry_id)
+               post_entry(conn, entry_id)         # validate, then status='posted', one transaction
+               record_entry(conn, date, desc, lines) -> entry_id   # draft + post, one transaction
+               reverse_entry(conn, entry_id, description=None) -> new_entry_id
+               get_entry(conn, entry_id) -> Entry # header + lines + reversal links
+  reports.py   account_balance(conn, account_id, as_of=None) -> int   # posted entries only
+               trial_balance(conn, as_of=None) -> rows + totals
+  errors.py    LedgerError > InvalidAmountError, InvalidAccountError, AccountNotFoundError,
+               InvalidEntryError > UnbalancedEntryError, EntryNotFoundError,
+               PostedEntryImmutableError, EntryNotPostedError, AlreadyReversedError
+```
+
+### Rules inside the functions
+- **Amounts must be integers.** `Line` rejects `float` and also `bool` (`True` is a subclass of `int` in Python).
+- **Balances use each account's normal side.** Assets and expenses: debits − credits. Liabilities, equity and income: credits − debits.
+- **How `reverse_entry` works.**
+  - The source entry must be posted (`EntryNotPostedError` otherwise) and not already reversed (`AlreadyReversedError`).
+  - It copies every line with debit and credit swapped, sets `reverses_entry_id`, and posts the new entry in one transaction.
+  - **The date is always today**, the day the reversal is made. It has no date parameter. The library reads today's date through a single internal `_today()` function, so tests can pin the date.
+  - `description=None` means the description becomes `"Reversal of #<id>: <original description>"`.
+  - Only Python enforces the today rule. SQLite's `date('now')` is in UTC, which would disagree with your local date around midnight.
+- **Only posted entries** count in balances and reports. Drafts never do.
+
+### 3.1 Starter chart of accounts (seed data)
+
+`seed_chart_of_accounts(conn)` creates these flat-named accounts. It skips any name that already exists, so it's safe to run more than once, and it returns how many accounts it created. It's a starting point: you can add your own accounts afterwards.
+
+| Type | Accounts |
+|---|---|
+| asset | Checking, Savings, Cash |
+| liability | Credit Card, Loans |
+| equity | Opening Balance |
+| income | Salary, Interest, Other Income |
+| expense | Rent, Groceries, Utilities, Transport, Dining Out, Health, Insurance, Phone & Internet, Entertainment, Shopping, Other Expenses |
+
+**Opening Balance** (equity) is where starting balances go. For example, to record $1,000 already in checking: debit Checking 1,000.00, credit Opening Balance 1,000.00.
+
+---
+
+## 4. Build order: back end and CLI
+
+Each slice is one small commit and leaves the test suite green. **I stop after every slice, show the tests passing, explain what was built, and wait for your go-ahead.**
+
+| # | Slice | Adds | Tests |
+|---|---|---|---|
+| 0 | Scaffold ✅ | `pyproject.toml`, pytest, `connect`, `init_schema`, `transaction`, in-memory `conn` fixture | foreign keys on; rows readable by column name; schema can be applied twice; transactions commit, roll back, and nest |
+| 1 | Money ✅ | `parse_amount`, `format_amount` | `"12.34"→1234`; `"0.10"+"0.20"` = exactly 30; rejects `"1.234"`, `"abc"`, floats and bools; parse/format round-trip |
+| 2 | Accounts | `accounts` table; create, get, get by name, list | all 5 types accepted; `"revenue"` rejected in Python *and* by raw SQL; duplicate and empty names rejected |
+| 3 | Starter chart of accounts | `seed.py` | creates every listed account with the right type; covers all 5 types; names are flat; a second run creates 0; existing names are left alone |
+| 4 | Draft entries | entries and lines tables, `Line`, `create_draft`, `delete_draft`, `get_entry` | both sides, neither side, negative or float amounts fail (in Python and raw SQL); unknown account fails; bad date rejected; deleting a draft deletes its lines |
+| 5 | Posting | `validate_lines`, `post_entry`, `record_entry`, `entry_insert_as_draft`, `entry_post_guard` | balanced 2-line and 3-line entries post; unbalanced rejected; 1 line rejected; a raw `UPDATE ... status='posted'` on an unbalanced draft is blocked by the trigger; inserting an entry as posted is blocked; `posted_at` is set |
+| 6 | Immutability | the "no change" triggers | raw `UPDATE`/`DELETE` on a posted entry fails; changing, deleting or inserting a line on a posted entry fails; drafts stay editable |
+| 7 | Reversal | `reverse_entry` | sides swapped and link set; affected accounts net to zero; **an entry dated 2026-01-05 reversed on 2026-12-13 gets the date 2026-12-13, not 2026-01-05**; a second reversal raises `AlreadyReversedError`; reversing a draft is rejected |
+| 8 | Reports | `account_balance`, `trial_balance`, `account_type_frozen` | drafts excluded; normal-side signs correct per type; trial balance debits = credits; assets = liabilities + equity + (income − expenses); `as_of` cut-off |
+| 9 | Report queries for the interfaces | §6.7 functions | as listed in §6.7 |
+| 10 | **CLI (required)** | `cli.py`, §5 | see §5.3 |
+| 11 | *(optional)* Property test | Hypothesis | random balanced entries plus reversals always keep the trial balance balanced |
+
+Every rule in slices 4–6 is tested twice: through the Python API **and** through raw SQL.
+
+---
+
+## 5. Command-line tool (required)
+
+### 5.1 Decisions
+- Built on the standard library's **`argparse`**, so it adds no dependencies. It's installed as a `ledger` console command (`[project.scripts] ledger = "ledger.cli:main"`).
+- The database is chosen with `--db PATH`, then the `LEDGER_DB` environment variable, then `ledger.sqlite3` in the current folder.
+- **The CLI only calls library functions.** It never writes SQL, so every rule applies here too.
+- Accounts are referred to **by name** (flat names make this easy). Amounts are typed as text (`54.20`) and converted with `parse_amount`.
+- Exit codes: `0` success; `1` a `LedgerError` (one-line message on stderr, no traceback); `2` bad usage (argparse).
+- `main(argv=None) -> int` takes an argument list, so tests can call it directly.
+
+### 5.2 Commands
+
+```
+ledger init [--seed]                       create the schema; --seed adds the starter chart of accounts
+ledger accounts list [--type TYPE]         name, type, balance
+ledger accounts add NAME TYPE
+ledger entry add --date YYYY-MM-DD --desc TEXT
+                 --debit ACCOUNT AMOUNT [--debit ...]
+                 --credit ACCOUNT AMOUNT [--credit ...]
+                 [--draft]                 posts by default; --draft saves without posting
+ledger entry show ID
+ledger entry post ID
+ledger entry delete ID                     drafts only
+ledger entry reverse ID [--desc TEXT]      dated today, always
+ledger journal [--status draft|posted] [--account NAME] [--limit N]
+ledger balance ACCOUNT [--as-of YYYY-MM-DD]
+ledger trial-balance [--as-of YYYY-MM-DD]
+```
+
+Example:
+```
+$ ledger entry add --date 2026-12-12 --desc "Groceries at market" \
+      --debit Groceries 54.20 --credit Checking 54.20
+Posted entry #18
+$ ledger entry add --date 2026-12-12 --desc "Oops" --debit Groceries 50 --credit Checking 45
+error: debits 50.00 ≠ credits 45.00
+```
+
+### 5.3 Tests (slice 10)
+- These call `main([...])` with a temp-file DB and capture output (`capsys`).
+- `init --seed` creates the starter accounts, and running it again changes nothing.
+- `entry add` posts a balanced entry; an unbalanced one exits 1 with the message and saves nothing; `--draft` saves a draft.
+- An unknown account name or a bad amount exits 1 with a clear message.
+- `entry reverse` creates a reversal dated today (pinned in the test).
+- `entry delete` on a posted entry exits 1.
+- `balance` and `trial-balance` print the same figures as the `reports` functions.
+- Bad usage exits 2.
+
+---
+
+## 6. Web UI technical design
+
+### 6.1 Stack
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Framework | **Flask** | Small, well-known, built-in test client |
+| Rendering | **Server-side Jinja templates**, plain HTML forms | No build step; the app works without JavaScript |
+| JavaScript | One small vanilla script on the entry form | Adds/removes lines and shows a live total. Convenience only; the server re-checks everything |
+| CSRF protection | **Flask-WTF `CSRFProtect`** (only the CSRF part, no WTForms) *(still open)* | Any website open in your browser can send a POST to `127.0.0.1`, so a local-only app still needs it |
+| Binding | `127.0.0.1` only, debug off by default | Personal, single-user, no login |
+| Dependencies | `flask`, `flask-wtf`; dev: `pytest` (optional: `hypothesis`) | Kept minimal |
+
+### 6.2 Project layout
+
+```
+pyproject.toml
+src/ledger/
+  db.py  money.py  accounts.py  seed.py  entries.py  reports.py  errors.py  cli.py
+  web/
+    __init__.py      create_app(config=None) -> Flask
+    db.py            get_conn() / close_conn(): one connection per request via flask.g
+    forms.py         parse_entry_form(form) -> (date, description, lines, field_errors)
+    filters.py       Jinja filters: money (format_amount), date
+    routes/
+      dashboard.py   accounts.py   entries.py   reports.py          # one Blueprint each
+    templates/       base.html + one template per page, plus _entry_form.html
+    static/          app.css, entry_form.js
+tests/
+  conftest.py        in-memory conn fixture
+  test_*.py          library and CLI tests
+  web/
+    conftest.py      app + client fixtures (temp-file DB, CSRF off)
+    test_*.py
+```
+
+**Layering rule:** the CLI and the web layer never write SQL. They import only from the `ledger.*` library modules.
+
+### 6.3 Configuration and running
+
+- `create_app(config)` reads `DATABASE` (default `instance/ledger.sqlite3`, which the `LEDGER_DB` environment variable overrides) and `SECRET_KEY`.
+- `SECRET_KEY` is generated on first run and stored in `instance/secret_key`, which is git-ignored. It is never committed.
+- `flask --app ledger.web init-db [--seed]` creates the schema. `flask --app ledger.web run` serves on `127.0.0.1:5000`.
+- `get_conn()` opens one connection per request with `ledger.db.connect()`. A `teardown_appcontext` hook closes it.
+
+### 6.4 Routes
+
+The pattern is POST/Redirect/GET: a successful POST redirects with a flash message, and a failed POST re-renders the form with errors.
+
+| Method | Route | Library call | Success | Failure |
+|---|---|---|---|---|
+| GET | `/` | `totals_by_type`, `list_entries(limit=5)`, `count_drafts` | 200 | — |
+| GET | `/accounts` | `list_accounts`, `balances_by_account` | 200 | — |
+| POST | `/accounts` | `create_account` | → `/accounts` | 400, re-render |
+| GET | `/entries?status=&account=` | `list_entries` | 200 | 400 on a bad filter value |
+| GET | `/entries/new` | `list_accounts` | 200 | — |
+| POST | `/entries` | `create_draft`, or `record_entry` for "Save & post" | → `/entries/<id>` | 400, re-render |
+| GET | `/entries/<id>` | `get_entry` | 200 | 404 |
+| GET | `/entries/<id>/edit` | `get_entry` | 200 | 404; 409 if posted |
+| POST | `/entries/<id>/edit` | `update_draft` | → `/entries/<id>` | 400 re-render; 409 if posted |
+| POST | `/entries/<id>/post` | `post_entry` | → `/entries/<id>` | 409 + flash with the reason |
+| POST | `/entries/<id>/delete` | `delete_draft` | → `/entries` | 409 if posted |
+| POST | `/entries/<id>/reverse` | `reverse_entry(description or None)`, dated today | → new entry | 409 if a draft or already reversed |
+| GET | `/reports/trial-balance?as_of=` | `trial_balance` | 200 | 400 on a bad date |
+
+All state changes are POST and protected by CSRF. No GET route changes data. The reverse form has no date field; it shows "Dated today (YYYY-MM-DD)".
+
+### 6.5 How library errors become HTTP responses
+
+| Exception | Status | Behaviour |
+|---|---|---|
+| `InvalidAmountError`, `InvalidEntryError`, `UnbalancedEntryError`, `InvalidAccountError` | 400 | Re-render the form with the message and the values entered |
+| `PostedEntryImmutableError`, `EntryNotPostedError`, `AlreadyReversedError` | 409 | Redirect to the entry with an error flash |
+| `EntryNotFoundError`, `AccountNotFoundError` | 404 | Plain 404 page |
+| `sqlite3.IntegrityError` (the trigger backstop fired) | 409 | Logged as a bug, since Python validation should have caught it first. The user sees a generic message |
+
+### 6.6 Entry form handling
+
+- The lines are sent as parallel arrays: `account_id[]`, `debit[]`, `credit[]`.
+- `parse_entry_form` is a pure function, so it can be unit tested without a request.
+  - A row whose fields are all blank is dropped.
+  - Amounts go through `parse_amount`, never `float()`.
+  - A row with both debit and credit filled in, or neither, is reported as an error on that row.
+- The date comes from `<input type="date">` and must be ISO `YYYY-MM-DD`. It defaults to today.
+- "Save draft" accepts an unbalanced entry, but it still needs at least one valid line. "Save & post" requires `validate_lines` to pass.
+- **Without JavaScript:** the server renders the existing lines plus 2 blank rows, and an "Add line" submit button re-renders the form with one more row. **With JavaScript:** rows are added on the page and the totals update live.
+
+### 6.7 Back-end additions for the interfaces (approved 2026-12-13, slice 9)
+
+| Function | Module | Why |
+|---|---|---|
+| `update_draft(conn, entry_id, date, description, lines)` | entries | Edit-draft page. Replaces the header and all lines in one transaction; drafts only |
+| `list_entries(conn, status=None, account_id=None, limit=None)` | entries | Journal and Dashboard lists, plus `ledger journal`. Newest first, with total debit and reversal links |
+| `count_drafts(conn)` | entries | Dashboard callout |
+| `balances_by_account(conn, as_of=None)` | reports | Accounts page and `ledger accounts list` in one query |
+| `totals_by_type(conn, as_of=None)` | reports | Dashboard cards and the accounting-equation check |
+
+Tests: `update_draft` refuses posted entries (in Python and through the trigger) and replaces all lines at once; the list and filter functions return the right rows; the totals match the per-account results from `account_balance`.
+
+### 6.8 Testing strategy
+
+- **Library:** pytest with an in-memory SQLite connection.
+- **Forms:** `parse_entry_form` is unit tested directly.
+- **Web:** Flask `test_client()` against a temp-file DB, with CSRF off in the test config. The tests check status codes, redirects, flash messages, and the database contents after each POST.
+- **CSRF:** one test runs with CSRF on and checks that a POST without a token returns 400 and changes nothing.
+- **Immutability through HTTP:** POSTs to edit or delete a posted entry return 409, and the database is unchanged.
+- No browser automation.
+
+### 6.9 Build order (web UI): after the back end and CLI, each slice after a go-ahead
+
+| # | Slice | Tests |
+|---|---|---|
+| 12 | App factory, per-request DB, config, base layout, `init-db` command | app starts; every GET page returns 200; connection closed on teardown |
+| 13 | Error handlers and CSRF | 404/409/400 mapping; CSRF rejection |
+| 14 | Accounts routes | create; invalid type and duplicate name return 400 with the message |
+| 15 | Entry form: `parse_entry_form`, new, save draft, save & post | form unit tests; unbalanced post returns 400 and saves nothing |
+| 16 | Entry detail actions: post, edit draft, delete draft, reverse | posted entries return 409 on edit and delete; reversal dated today |
+| 17 | Journal filters, Dashboard, Trial balance | filters return the right rows; totals match the `reports` functions |
+| 18 | `entry_form.js` | manual check; the form still works with JavaScript off |
+
+### 6.10 Open questions
+
+1. Is **Flask-WTF just for CSRF** OK, or would you prefer a hand-written session token so there's one fewer dependency?
