@@ -7,7 +7,7 @@ Python, SQLite and pytest, with a command-line tool and a simple local web UI on
 |---|---|
 | Back-end design (§2–§4) | **Approved** 2026-12-13, with changes: CLI required, reversal dated the day it's made, starter chart of accounts |
 | CLI (§5) | **Approved** as a required slice |
-| Web UI (§6) | Back-end additions (§6.7) approved; CSRF approach still open |
+| Web UI (§6) | Design approved, including Flask-WTF for CSRF (2026-12-13). Not started |
 | Implementation | Slices 0–10 done on branch `backend` (back end + CLI, 250 tests). Slices 2–10 were built in an autonomous session; their decisions are in §7 for review |
 
 ---
@@ -242,7 +242,7 @@ error: debits 50.00 ≠ credits 45.00
 | Framework | **Flask** | Small, well-known, built-in test client |
 | Rendering | **Server-side Jinja templates**, plain HTML forms | No build step; the app works without JavaScript |
 | JavaScript | One small vanilla script on the entry form | Adds/removes lines and shows a live total. Convenience only; the server re-checks everything |
-| CSRF protection | **Flask-WTF `CSRFProtect`** (only the CSRF part, no WTForms) *(still open)* | Any website open in your browser can send a POST to `127.0.0.1`, so a local-only app still needs it |
+| CSRF protection | **Flask-WTF `CSRFProtect`** (only the CSRF part, no WTForms), **approved 2026-12-13** | Any website open in your browser can send a POST to `127.0.0.1`, so a local-only app still needs it |
 | Binding | `127.0.0.1` only, debug off by default | Personal, single-user, no login |
 | Dependencies | `flask`, `flask-wtf`; dev: `pytest` (optional: `hypothesis`) | Kept minimal |
 
@@ -355,7 +355,7 @@ Tests: `update_draft` refuses posted entries (in Python and through the trigger)
 
 ### 6.10 Open questions
 
-1. Is **Flask-WTF just for CSRF** OK, or would you prefer a hand-written session token so there's one fewer dependency?
+1. ~~CSRF approach~~: Flask-WTF `CSRFProtect` (decided 2026-12-13).
 
 ---
 
@@ -407,5 +407,5 @@ The user asked me (2026-12-13) to make build decisions on my own for a 30-minute
 - **What to look at first:** D1 (case-insensitive names), D17 (a reversal can be reversed), D22 (account type freezes once used, even by a draft), D29–D30 (CLI behaviour). These are the ones most likely to differ from what you'd choose.
 - **Additions beyond the approved design:** `entry_insert_as_draft` (already noted in §2), the account-name `CHECK` (D2), `normal_balance()` exposed as a helper in `reports`, `python -m ledger` (D36).
 - **Branch `wip/slices-2-3`** holds the early, unreviewed versions of slices 2–3 from before the one-slice-at-a-time rule. Everything useful from it is now on `backend`, so it can be deleted.
-- **Next up:** slice 11 (optional property test) and the web UI, slices 12–18. The web UI needs one decision from you first (§6.10: Flask-WTF vs a hand-written CSRF token). I'll stop again before starting either.
+- **Next up:** slice 11 (optional property test) and the web UI, slices 12–18. CSRF is decided (Flask-WTF). I'll stop again before starting either.
 - **Try it:** `.venv\Scripts\ledger init --seed`, then `ledger entry add --desc "Groceries" --debit Groceries 54.20 --credit Checking 54.20`, `ledger journal`, `ledger trial-balance`. Run the tests with `.venv\Scripts\python -m pytest`.
