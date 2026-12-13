@@ -101,3 +101,5 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .check { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
 .check input { min-height: 0; width: 18px; height: 18px; }
 .ok { color: var(--accent); font-weight: 600; }
+.balance-status { color: var(--error); }
+.balance-status.is-balanced { color: var(--accent); }

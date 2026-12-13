@@ -75,3 +75,4 @@
     <p class="muted small form-note">Drafts can be unbalanced and edited later. Posting needs equal debits and credits, and a posted entry can never be changed.</p>
   </form>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='entry_form.js') }}" defer></script>{% endblock %}

@@ -8,7 +8,7 @@ Python, SQLite and pytest, with a command-line tool and a simple local web UI on
 | Back-end design (§2–§4) | **Approved** 2026-12-13, with changes: CLI required, reversal dated the day it's made, starter chart of accounts |
 | CLI (§5) | **Approved** as a required slice |
 | Web UI (§6) | Design approved, including Flask-WTF for CSRF (2026-12-13). Not started |
-| Implementation | Back end + CLI + property tests (slices 0–11) on `main`. Web UI slice 12 done on branch `web-ui`. 261 tests |
+| Implementation | **Complete.** Back end, CLI and property tests (slices 0–11) on `main`. Web UI (slices 12–18) on branch `web-ui`. 347 tests |
 
 ---
 
@@ -346,12 +346,12 @@ Tests: `update_draft` refuses posted entries (in Python and through the trigger)
 | # | Slice | Tests |
 |---|---|---|
 | 12 ✅ | App factory, per-request DB, config, base layout, `init-db` command | app starts; every GET page returns 200; connection closed on teardown |
-| 13 | Error handlers and CSRF | 404/409/400 mapping; CSRF rejection |
-| 14 | Accounts routes | create; invalid type and duplicate name return 400 with the message |
-| 15 | Entry form: `parse_entry_form`, new, save draft, save & post | form unit tests; unbalanced post returns 400 and saves nothing |
-| 16 | Entry detail actions: post, edit draft, delete draft, reverse | posted entries return 409 on edit and delete; reversal dated today |
-| 17 | Journal filters, Dashboard, Trial balance | filters return the right rows; totals match the `reports` functions |
-| 18 | `entry_form.js` | manual check; the form still works with JavaScript off |
+| 13 ✅ | Error handlers and CSRF | 404/409/400 mapping; CSRF rejection |
+| 14 ✅ | Accounts routes | create; invalid type and duplicate name return 400 with the message |
+| 15 ✅ | Entry form: `parse_entry_form`, new, save draft, save & post | form unit tests; unbalanced post returns 400 and saves nothing |
+| 16 ✅ | Entry detail actions: post, edit draft, delete draft, reverse | posted entries return 409 on edit and delete; reversal dated today |
+| 17 ✅ | Journal filters, Dashboard, Trial balance | filters return the right rows; totals match the `reports` functions |
+| 18 ✅ | `entry_form.js` | manual check; the form still works with JavaScript off |
 
 ### 6.10 Open questions
 
@@ -433,3 +433,6 @@ The user asked me (2026-12-13) to make build decisions on my own for a 30-minute
 | D58 | 17 | The dashboard compares **assets with liabilities + equity + (income − expenses)**. If they ever differ, it shows a red banner with the difference and asks for a bug report. It can't happen through the app, but the check costs nothing. | The design asked for the check (§6); the failure state is there in case of a bug. | Leave out the failure state |
 | D59 | 17 | Account names on the Accounts page and in the Trial balance link to the Journal filtered to that account. The Journal keeps the status tab and the account filter together (e.g. "Drafts" for "Groceries"). | Moves from a total to the entries behind it in one click. | No links |
 | D60 | 17 | An empty dashboard suggests the first step: move current balances in by debiting Checking and crediting Opening Balance. | A brand-new ledger otherwise gives no hint where to start. | A bare empty state |
+| D61 | 18 | With JavaScript on, **"Save & post" is disabled until debits equal credits** (and are above zero), with a tooltip saying why. "Save draft" always works. The server still checks everything. | Stops a pointless round trip, and the reason is visible. | Leave it enabled and let the server refuse |
+| D62 | 18 | The script parses amounts into integer cents with string arithmetic and uses the same amount rules as `parse_amount`. A Node test checks the results match Python's, including that 0.1 + 0.2 = 0.30 exactly. | Keeps the "never floats" rule in the browser too. | `parseFloat` |
+| D63 | 18 | How the script behaves on the page (add and remove lines, live totals, clearing the other side, the post button) was checked by running it against the real rendered form in jsdom. jsdom is installed in a scratch folder, not the project, so the project has **no Node dependency**. The repo's tests cover the script's maths (with Node, if installed) and confirm the form works fully without JavaScript. | Real page behaviour verified without adding a JavaScript toolchain to a Python project. | Add Playwright or jsdom to the project |
