@@ -6,6 +6,7 @@ the library, so it applies here too. Exit codes: 0 ok, 1 ledger error,
 """
 
 import argparse
+import getpass
 import os
 import sqlite3
 import sys
@@ -13,6 +14,8 @@ from pathlib import Path
 
 from ledger import entries, reports
 from ledger.accounts import ACCOUNT_TYPES, create_account, get_account_by_name, list_accounts
+from ledger.auth import init_auth_schema
+from ledger.auth.users import check_password_rules, clean_username, create_user
 from ledger.db import DEFAULT_DB, connect, init_schema
 from ledger.entries import ENTRY_STATUSES, Line
 from ledger.expenses import init_expense_schema
@@ -22,7 +25,6 @@ from ledger.expenses.starter import seed_tracker_accounts
 from ledger.errors import LedgerError
 from ledger.inr import format_inr, parse_inr_amount
 from ledger.seed import seed_chart_of_accounts
-
 
 
 class CliError(LedgerError):
@@ -56,6 +58,7 @@ def _account_names(conn) -> dict[int, str]:
 def cmd_init(conn, args, out):
     init_schema(conn)
     init_expense_schema(conn)
+    init_auth_schema(conn)
     print(f"Ledger ready at {args.db}", file=out)
     if args.seed:
         created = seed_chart_of_accounts(conn)
@@ -68,6 +71,21 @@ def cmd_init(conn, args, out):
             print("Quick add pays from Checking by default", file=out)
         if seed_default_received_into(conn):
             print("Quick add receives income into Checking by default", file=out)
+
+
+def cmd_user_add(conn, args, out):
+    """Add a web-app user. The password is read twice without echo and never printed."""
+    init_auth_schema(conn)  # ledgers made before login existed
+    name = clean_username(args.username)
+    try:
+        password = getpass.getpass(f"Password for {name}: ")
+        check_password_rules(password)
+        if getpass.getpass("Repeat the password: ") != password:
+            raise CliError("the passwords didn't match; no user added")
+    except EOFError:
+        raise CliError("no password given; no user added") from None
+    user_id = create_user(conn, name, password)
+    print(f"Added user #{user_id} {name}. Sign in at http://127.0.0.1:5000/login", file=out)
 
 
 def cmd_accounts_list(conn, args, out):
@@ -190,6 +208,12 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("init", help="create the ledger file")
     s.add_argument("--seed", action="store_true", help="add the starter accounts and keyword rules")
     s.set_defaults(func=cmd_init, needs_existing=False)
+
+    usr = sub.add_parser("user", help="add a user who can sign in to the web app")
+    usr_sub = usr.add_subparsers(dest="user_command", required=True, metavar="ACTION")
+    s = usr_sub.add_parser("add", help="add a user; asks for the password twice, without showing it")
+    s.add_argument("username")
+    s.set_defaults(func=cmd_user_add)
 
     acc = sub.add_parser("accounts", help="list or add accounts")
     acc_sub = acc.add_subparsers(dest="accounts_command", required=True, metavar="ACTION")

@@ -346,3 +346,123 @@ def test_init_seed_sets_default_received_into(run, db):
     assert get_default_received_into(conn) == checking
     conn.close()
     assert "receives income" not in run("init", "--seed")[1]  # only the first time
+
+
+# --- user add (DESIGN.md §11) ------------------------------------------------------
+
+import secrets  # noqa: E402
+
+from ledger.auth.users import authenticate, count_users  # noqa: E402
+
+
+@pytest.fixture
+def prompts(monkeypatch):
+    """Answer getpass prompts from a list; record the prompts shown."""
+    shown = []
+
+    def install(*answers):
+        queue = list(answers)
+
+        def fake_getpass(prompt=""):
+            shown.append(prompt)
+            if not queue:
+                raise EOFError
+            return queue.pop(0)
+
+        monkeypatch.setattr("ledger.cli.getpass.getpass", fake_getpass)
+        return shown
+
+    return install
+
+
+def _users(db):
+    conn = connect(db)
+    try:
+        return count_users(conn)
+    finally:
+        conn.close()
+
+
+def test_user_add_asks_twice_and_stores_a_hash(seeded, db, prompts):
+    password = secrets.token_urlsafe(12)
+    shown = prompts(password, password)
+    code, out, err = seeded("user", "add", "tester")
+    assert code == 0, err
+    assert shown == ["Password for tester: ", "Repeat the password: "]
+    assert "Added user #1 tester" in out
+    assert password not in out and password not in err
+    conn = connect(db)
+    try:
+        assert authenticate(conn, "tester", password).username == "tester"
+        stored = conn.execute("SELECT password_hash FROM users").fetchone()[0]
+        assert password not in stored and stored.count("$") == 2
+    finally:
+        conn.close()
+
+
+def test_user_add_uses_getpass_so_nothing_is_echoed(seeded, monkeypatch):
+    import ledger.cli
+
+    assert ledger.cli.getpass.getpass is __import__("getpass").getpass
+
+
+def test_user_add_mismatch_adds_nobody(seeded, db, prompts):
+    prompts(secrets.token_urlsafe(12), secrets.token_urlsafe(12))
+    code, out, err = seeded("user", "add", "tester")
+    assert code == 1 and "didn't match" in err
+    assert _users(db) == 0
+
+
+def test_user_add_short_password_is_refused_before_repeat(seeded, db, prompts):
+    shown = prompts("tiny", "tiny")
+    code, out, err = seeded("user", "add", "tester")
+    assert code == 1 and "at least 8 characters" in err
+    assert "tiny" not in err and "tiny" not in out  # never echoed
+    assert len(shown) == 1
+    assert _users(db) == 0
+
+
+def test_user_add_duplicate_name_ignoring_case(seeded, db, prompts):
+    password = secrets.token_urlsafe(12)
+    prompts(password, password, password, password)
+    assert seeded("user", "add", "tester")[0] == 0
+    code, out, err = seeded("user", "add", "TESTER")
+    assert code == 1 and "already exists" in err
+    assert _users(db) == 1
+
+
+def test_user_add_bad_name_is_refused_before_any_prompt(seeded, db, prompts):
+    shown = prompts()
+    code, out, err = seeded("user", "add", "two words")
+    assert code == 1 and "only letters" in err
+    assert shown == []
+
+
+def test_user_add_no_input(seeded, db, prompts):
+    prompts()
+    code, out, err = seeded("user", "add", "tester")
+    assert code == 1 and "no password given" in err
+    assert _users(db) == 0
+
+
+def test_user_add_needs_a_ledger(run, prompts):
+    prompts()
+    code, out, err = run("user", "add", "tester")
+    assert code == 1 and "ledger init" in err
+
+
+def test_user_add_works_on_a_ledger_made_before_login(run, db, prompts):
+    from ledger.db import init_schema
+
+    conn = connect(db)
+    init_schema(conn)
+    conn.close()
+    password = secrets.token_urlsafe(12)
+    prompts(password, password)
+    assert run("user", "add", "tester")[0] == 0
+    assert _users(db) == 1
+
+
+def test_init_creates_users_table(run, db):
+    assert run("init")[0] == 0
+    assert _users(db) == 0
