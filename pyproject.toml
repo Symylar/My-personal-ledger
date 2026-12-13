@@ -13,7 +13,7 @@ dependencies = []
 ledger = "ledger.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "hypothesis>=6"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
