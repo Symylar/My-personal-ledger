@@ -27,7 +27,7 @@ from ledger.expenses.settings import (
     PAID_FROM_TYPES,
     RECEIVED_INTO_TYPES,
     get_default_paid_from,
-    get_default_received_into,
+    effective_received_into,
 )
 from ledger.expenses.vocab import (
     CURRENCY_WORDS,
@@ -390,7 +390,7 @@ def load_context(conn: sqlite3.Connection, today: date | None = None) -> QuickAd
         default_paid_from=get_default_paid_from(conn),
         income_accounts=frozenset(a.id for a in list_accounts(conn, type=INCOME)),
         receipt_accounts=receipt_accounts(conn),
-        default_received_into=get_default_received_into(conn),
+        default_received_into=effective_received_into(conn),  # falls back to an asset paid-from default
     )
 
 

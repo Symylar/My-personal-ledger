@@ -32,14 +32,14 @@
         <label for="default_received_into">Received into</label>
         <select id="default_received_into" name="default_received_into"
                 {% if errors.default_received_into %}aria-invalid="true" aria-describedby="received-into-error"{% endif %}>
-          <option value="" {% if not selected.default_received_into %}selected{% endif %}>No default (ask each time)</option>
+          <option value="" {% if not selected.default_received_into %}selected{% endif %}>{% if fallback_received_into %}Same as paid from ({{ fallback_received_into }}){% else %}No default (ask each time){% endif %}</option>
           {% for a in received_into_choices %}
           <option value="{{ a.id }}" {% if selected.default_received_into == a.id|string %}selected{% endif %}>{{ a.name }}</option>
           {% endfor %}
         </select>
       </div>
       {% if errors.default_received_into %}<p class="field-error" id="received-into-error" role="alert">{{ errors.default_received_into }}</p>{% endif %}
-      <p class="panel-text small muted">Currently: <strong>{{ current.default_received_into or "no default" }}</strong>.</p>
+      <p class="panel-text small muted">Currently: <strong>{{ current.default_received_into or fallback_received_into or "no default" }}</strong>{% if not current.default_received_into and fallback_received_into %} (your paid-from account, because it's an asset){% endif %}.</p>
     </section>
 
     <div class="form-actions"><button type="submit" class="btn">Save settings</button></div>

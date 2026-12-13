@@ -190,3 +190,36 @@ def test_income_known_but_no_received_into_asks_only_that(client, conn, acc):
 def test_dashboard_box_mentions_income(client):
     html = client.get("/").get_data(as_text=True)
     assert "Quick add an expense or income" in html and "salary 85,000" in html
+
+
+# --- a ledger with only a paid-from default (made before income existed) ------------------
+
+def test_income_rule_posts_into_the_paid_from_bank_when_no_received_into_is_set(client, conn, acc):
+    """'cut 1000' with cut -> Interest and paid-from Bank must deposit into Bank, not ask."""
+    from ledger.accounts import create_account
+    from ledger.expenses.rules import add_rule
+
+    bank = create_account(conn, "Bank", "asset")
+    set_default_paid_from(conn, bank)
+    set_default_received_into(conn, None)
+    add_rule(conn, "cut", acc["Interest"])
+    resp = client.post("/quick-add", data={"text": "cut 1000"})
+    assert resp.status_code == 303
+    (entry,) = list_entries(conn)
+    assert lines(conn, entry.id) == [(bank, 100000, 0), (acc["Interest"], 0, 100000)]
+    html = client.get(resp.headers["Location"]).get_data(as_text=True)
+    assert "Posted income" in html and "Bank" in html
+
+
+def test_card_paid_from_does_not_receive_income(client, conn, acc):
+    set_default_received_into(conn, None)  # paid-from is the Credit Card in this fixture
+    html = client.post("/quick-add", data={"text": "salary 85,000"}).get_data(as_text=True)
+    assert entry_count(conn) == 0 and "Where did ₹85,000.00 go?" in html
+
+
+def test_settings_page_shows_the_fallback(client, conn, acc):
+    set_default_paid_from(conn, acc["Savings"])
+    set_default_received_into(conn, None)
+    html = client.get("/settings").get_data(as_text=True)
+    assert "Same as paid from (Savings)" in html
+    assert "Currently: <strong>Savings</strong> (your paid-from account" in html

@@ -53,7 +53,7 @@ The tracker is built **on top of** the ledger, and the ledger's core files are u
 
 **Quick add is a plain parser, not AI.** `parse_quick_add` is a pure function: the sentence, the keyword rules, the money-word accounts, the defaults and today's date go in, and an amount, kind (expense or income), category, account and date come out. The longest matching keyword wins, so "swiggy instamart" (Groceries) beats "swiggy" (Dining Out). A rule pointing at an income account makes the sentence income. The same input always gives the same answer, and every case is unit tested. When it isn't sure (no keyword, two amounts), it asks instead of guessing.
 
-There are 99 smaller decisions, each with its reason, in [DESIGN.md §7](DESIGN.md#7-decision-log), [§9.12](DESIGN.md#912-decisions) and [§10.8](DESIGN.md#108-decisions).
+There are 100 smaller decisions, each with its reason, in [DESIGN.md §7](DESIGN.md#7-decision-log), [§9.12](DESIGN.md#912-decisions) and [§10.8](DESIGN.md#108-decisions).
 
 ## How to run it
 
@@ -100,7 +100,7 @@ Then open http://127.0.0.1:5000. It's only reachable from your own computer and 
 - **Summary:** for a month, income per income account, spend per category, the totals, the **net** (income − spend), and the change against last month.
 - **History:** the last 12 months as a chart with income and spend side by side, plus category-by-month tables for spend and income, with Income and Net rows.
 - **Rules:** keyword → category rules, for expenses or income. Add or delete your own, or click **Add starter rules** for 156 expense keywords with Indian merchants (Swiggy, Zomato, Blinkit, Zepto, Uber, Ola, Jio, Airtel, Amazon, Flipkart and more) and 13 income keywords (salary, payroll, bonus, gift, shagun, interest and more).
-- **Settings:** the default "paid from" account for expenses and the default "received into" account for income. Money words in the sentence override them.
+- **Settings:** the default "paid from" account for expenses and the default "received into" account for income. If you leave "received into" unset, income goes to your paid-from account when that's an asset (a bank or cash account). Money words in the sentence override both.
 - **Books:** Accounts (with the books-balance check), Journal and Trial balance, as before.
 
 **Already have a ledger from before the tracker, or from before income?** Just start the web app: it adds or updates the tracker's tables on the first page load. Then click **Add starter rules** on the Rules page (it also adds the Gifts Received and Gift Card accounts if they're missing), and choose both defaults on Settings. (`ledger init --seed` does all of this too, and never touches your existing accounts, rules or entries.)
@@ -126,7 +126,7 @@ The web app and the CLI use the same ledger file, so anything you add in one sho
 .venv\Scripts\python -m pytest
 ```
 
-All 838 tests should pass in about 25 seconds. They cover:
+All 845 tests should pass in about 25 seconds. They cover:
 - every rule, tested through Python and again with raw SQL against the database
 - property tests (Hypothesis) that build random ledgers and check they always balance
 - the CLI

@@ -11,7 +11,7 @@ This document describes **what was built**. The decisions made along the way, an
 | Web app (§6) | Built. Branch `main` |
 | Expense tracker (§9) | Built (slices 19–27). Branch `main` |
 | Income recording (§10) | Built (slices 28–34). Branch `main` |
-| Tests | 838, all passing (`python -m pytest`) |
+| Tests | 845, all passing (`python -m pytest`) |
 
 ---
 
@@ -677,4 +677,4 @@ Each slice is one commit with its own tests, and the full suite passed after eve
 | D97 | 32 | With no keyword, the "income or expense?" question is two submit buttons that re-send the sentence with `kind`. Nothing is stored between the steps. If a keyword matches, it decides the kind. | No JavaScript and no server-side state; the sentence is the state. | Radio buttons on the confirm panel |
 | D98 | 33 | The monthly page is now "Monthly summary" (nav: **Summary**), and the history page is "History". The URLs are unchanged. For income and net, **up is green** (`good_up`); spend keeps up-is-red (D83). | The pages show more than spending now; colour follows meaning. | Keep "Spending" |
 | D99 | 34 | The history chart uses categorical slots 1 and 2 of the dataviz reference palette (blue `#2a78d6` income, orange `#eb6834` spend), checked with its validator. The app's accent failed its chroma check as a series colour. The legend names both series and shows the latest month's values; the old single value label is gone because two labels would collide. | Two series need two distinguishable colours and a legend. | Accent plus a tint |
-
+| D100 | fix | With no received-into setting, quick add uses the **paid-from default if it's an asset** (e.g. Bank), via `effective_received_into`. A credit-card default is never used for income. Settings shows this as "Same as paid from (Bank)". | Ledgers made before income existed have only a paid-from default, so an income rule like `cut` → Interest asked for an account every time instead of posting. | Ask every time until the setting is chosen |

@@ -6,6 +6,7 @@ from ledger.accounts import get_account
 from ledger.db import transaction
 from ledger.errors import LedgerError
 from ledger.expenses.settings import (
+    effective_received_into,
     get_default_paid_from,
     get_default_received_into,
     paid_from_accounts,
@@ -37,6 +38,8 @@ def _render(selected: dict[str, str] | None = None, errors: dict[str, str] | Non
             selected=shown,
             current={key: None if value is None else get_account(conn, value).name for key, value in current.items()},
             errors=errors or {},
+            fallback_received_into=None if current["default_received_into"] is not None
+            else (lambda i: None if i is None else get_account(conn, i).name)(effective_received_into(conn)),
         ),
         status,
     )

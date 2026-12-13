@@ -9,6 +9,7 @@ from ledger.errors import AccountNotFoundError
 from ledger.expenses import init_expense_schema
 from ledger.expenses.errors import InvalidSettingError
 from ledger.expenses.settings import (
+    effective_received_into,
     get_default_paid_from,
     get_default_received_into,
     paid_from_accounts,
@@ -179,3 +180,27 @@ def test_deleting_the_received_into_account_clears_the_setting(conn, acc):
     set_default_received_into(conn, acc["Savings"])
     conn.execute("DELETE FROM accounts WHERE id = ?", (acc["Savings"],))
     assert get_default_received_into(conn) is None
+
+
+# --- effective received-into: falls back to an asset paid-from default -------------------
+
+def test_effective_received_into_prefers_the_setting(conn, acc):
+    set_default_paid_from(conn, acc["Checking"])
+    set_default_received_into(conn, acc["Savings"])
+    assert effective_received_into(conn) == acc["Savings"]
+
+
+def test_effective_received_into_falls_back_to_an_asset_paid_from(conn, acc):
+    bank = create_account(conn, "Bank", "asset")
+    set_default_paid_from(conn, bank)
+    assert get_default_received_into(conn) is None
+    assert effective_received_into(conn) == bank
+
+
+def test_effective_received_into_never_uses_a_credit_card(conn, acc):
+    set_default_paid_from(conn, acc["Credit Card"])
+    assert effective_received_into(conn) is None
+
+
+def test_effective_received_into_with_nothing_set(conn, acc):
+    assert effective_received_into(conn) is None

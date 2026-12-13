@@ -84,6 +84,22 @@ def set_default_received_into(conn: sqlite3.Connection, account_id: int | None) 
         )
 
 
+def effective_received_into(conn: sqlite3.Connection) -> int | None:
+    """The account quick add puts income into when the sentence names none.
+
+    The received-into setting if there is one; otherwise the paid-from default,
+    when that is an asset account (a bank or cash account works both ways). A
+    credit card (liability) can't receive income, so it is never used here.
+    """
+    chosen = get_default_received_into(conn)
+    if chosen is not None:
+        return chosen
+    paid_from = get_default_paid_from(conn)
+    if paid_from is not None and get_account(conn, paid_from).type in RECEIVED_INTO_TYPES:
+        return paid_from
+    return None
+
+
 def seed_default_received_into(conn: sqlite3.Connection, name: str = "Checking") -> bool:
     """Set the default to the starter Checking account if nothing is set yet. True if set."""
     with transaction(conn):
