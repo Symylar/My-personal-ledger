@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Accounts{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <h1>Accounts</h1>
+    <form method="get" class="inline-form" aria-label="Filter accounts">
+      <label for="type-filter">Type</label>
+      <select id="type-filter" name="type">
+        <option value="">All types</option>
+        {% for t in types %}<option value="{{ t }}" {% if t == type_filter %}selected{% endif %}>{{ t }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn btn-secondary">Filter</button>
+    </form>
+  </div>
+
+  <section class="panel">
+    {% if balances %}
+    <div class="table-scroll">
+      <table class="t">
+        <thead>
+          <tr>
+            <th scope="col" style="width: 50%">Account</th>
+            <th scope="col" style="width: 25%">Type</th>
+            <th scope="col" style="width: 25%" class="num">Balance</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in balances %}
+          <tr>
+            <th scope="row">{{ b.name }}</th>
+            <td class="muted">{{ b.type }}</td>
+            <td class="num">{{ b.balance | money }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p class="empty">No accounts{% if type_filter %} of type {{ type_filter }}{% endif %} yet.</p>
+    {% endif %}
+  </section>
+  <p class="muted small">Balances are on each account's normal side and include posted entries only.</p>
+
+  <section class="panel form-panel" aria-labelledby="new-account">
+    <h2 id="new-account">New account</h2>
+    <form method="post" action="{{ url_for('accounts.create') }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="name">Name</label>
+      <input id="name" name="name" value="{{ form.name }}" required maxlength="80" autocomplete="off">
+      <label for="type">Type</label>
+      <select id="type" name="type" required>
+        <option value="" disabled {% if not form.type %}selected{% endif %}>Choose…</option>
+        {% for t in types %}<option value="{{ t }}" {% if t == form.type %}selected{% endif %}>{{ t }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn">Create account</button>
+    </form>
+    {% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
+  </section>
+{% endblock %}
