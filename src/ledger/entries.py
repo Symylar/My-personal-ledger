@@ -1,0 +1,181 @@
+"""Journal entries: a header (date, description) and lines.
+
+Lifecycle: draft -> posted. Drafts can be edited or deleted; posted
+entries are frozen and corrected only by a reversing entry.
+"""
+
+import re
+import sqlite3
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Iterable, Sequence
+
+from ledger.db import transaction
+from ledger.errors import (
+    AccountNotFoundError,
+    EntryNotFoundError,
+    InvalidEntryError,
+    PostedEntryImmutableError,
+)
+from ledger.money import is_int_amount, require_int_amount
+
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def iso_date(value: date | str) -> str:
+    """Normalise a date or 'YYYY-MM-DD' text to 'YYYY-MM-DD'; reject anything else."""
+    if isinstance(value, datetime):
+        raise InvalidEntryError("expected a date, not a datetime")
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, str) and _ISO_DATE_RE.fullmatch(value.strip()):
+        try:
+            return date.fromisoformat(value.strip()).isoformat()
+        except ValueError:
+            pass
+    raise InvalidEntryError(f"{value!r} is not a valid date (use YYYY-MM-DD)")
+
+
+def _clean_description(description: str) -> str:
+    if not isinstance(description, str) or not description.strip():
+        raise InvalidEntryError("description must not be empty")
+    return description.strip()
+
+
+@dataclass(frozen=True)
+class Line:
+    """One side of an entry: an account and exactly one positive amount."""
+
+    account_id: int
+    debit: int = 0
+    credit: int = 0
+
+    def __post_init__(self) -> None:
+        if not is_int_amount(self.account_id):
+            raise InvalidEntryError(f"account_id must be an integer, got {self.account_id!r}")
+        require_int_amount(self.debit, "debit")
+        require_int_amount(self.credit, "credit")
+        if self.debit < 0 or self.credit < 0:
+            raise InvalidEntryError("amounts must not be negative")
+        if (self.debit > 0) == (self.credit > 0):
+            raise InvalidEntryError("a line needs exactly one of debit or credit")
+
+
+@dataclass(frozen=True)
+class Entry:
+    id: int
+    entry_date: str
+    description: str
+    status: str
+    posted_at: str | None
+    reverses_entry_id: int | None
+    reversed_by_entry_id: int | None
+    lines: tuple[Line, ...]
+
+    @property
+    def is_posted(self) -> bool:
+        return self.status == "posted"
+
+    @property
+    def total_debit(self) -> int:
+        return sum(line.debit for line in self.lines)
+
+    @property
+    def total_credit(self) -> int:
+        return sum(line.credit for line in self.lines)
+
+
+def _check_lines(lines: Iterable[Line]) -> tuple[Line, ...]:
+    lines = tuple(lines)
+    for line in lines:
+        if not isinstance(line, Line):
+            raise InvalidEntryError(f"expected Line objects, got {type(line).__name__}")
+    return lines
+
+
+def _check_accounts_exist(conn: sqlite3.Connection, lines: Sequence[Line]) -> None:
+    for account_id in {line.account_id for line in lines}:
+        if not conn.execute("SELECT 1 FROM accounts WHERE id = ?", (account_id,)).fetchone():
+            raise AccountNotFoundError(f"no account with id {account_id}")
+
+
+def _insert_lines(conn: sqlite3.Connection, entry_id: int, lines: Sequence[Line]) -> None:
+    conn.executemany(
+        "INSERT INTO journal_lines (entry_id, account_id, debit, credit) VALUES (?, ?, ?, ?)",
+        [(entry_id, l.account_id, l.debit, l.credit) for l in lines],
+    )
+
+
+def _insert_draft(
+    conn: sqlite3.Connection,
+    entry_date: date | str,
+    description: str,
+    lines: Iterable[Line],
+    reverses_entry_id: int | None = None,
+) -> int:
+    entry_date = iso_date(entry_date)
+    description = _clean_description(description)
+    lines = _check_lines(lines)
+    with transaction(conn):
+        _check_accounts_exist(conn, lines)
+        cur = conn.execute(
+            "INSERT INTO journal_entries (entry_date, description, reverses_entry_id) "
+            "VALUES (?, ?, ?)",
+            (entry_date, description, reverses_entry_id),
+        )
+        _insert_lines(conn, cur.lastrowid, lines)
+        return cur.lastrowid
+
+
+def create_draft(
+    conn: sqlite3.Connection,
+    entry_date: date | str,
+    description: str,
+    lines: Iterable[Line] = (),
+) -> int:
+    """Save a draft entry. Drafts may be incomplete or unbalanced; posting checks."""
+    return _insert_draft(conn, entry_date, description, lines)
+
+
+def _status(conn: sqlite3.Connection, entry_id: int) -> str:
+    row = conn.execute("SELECT status FROM journal_entries WHERE id = ?", (entry_id,)).fetchone()
+    if row is None:
+        raise EntryNotFoundError(f"no journal entry with id {entry_id}")
+    return row["status"]
+
+
+def delete_draft(conn: sqlite3.Connection, entry_id: int) -> None:
+    """Delete a draft and its lines. Posted entries cannot be deleted."""
+    with transaction(conn):
+        if _status(conn, entry_id) == "posted":
+            raise PostedEntryImmutableError(
+                f"entry #{entry_id} is posted and cannot be deleted; reverse it instead"
+            )
+        conn.execute("DELETE FROM journal_entries WHERE id = ?", (entry_id,))
+
+
+def get_entry(conn: sqlite3.Connection, entry_id: int) -> Entry:
+    row = conn.execute(
+        "SELECT e.*, r.id AS reversed_by_entry_id FROM journal_entries e "
+        "LEFT JOIN journal_entries r ON r.reverses_entry_id = e.id WHERE e.id = ?",
+        (entry_id,),
+    ).fetchone()
+    if row is None:
+        raise EntryNotFoundError(f"no journal entry with id {entry_id}")
+    lines = tuple(
+        Line(r["account_id"], r["debit"], r["credit"])
+        for r in conn.execute(
+            "SELECT account_id, debit, credit FROM journal_lines WHERE entry_id = ? ORDER BY id",
+            (entry_id,),
+        )
+    )
+    return Entry(
+        id=row["id"],
+        entry_date=row["entry_date"],
+        description=row["description"],
+        status=row["status"],
+        posted_at=row["posted_at"],
+        reverses_entry_id=row["reverses_entry_id"],
+        reversed_by_entry_id=row["reversed_by_entry_id"],
+        lines=lines,
+    )

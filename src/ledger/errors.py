@@ -19,3 +19,15 @@ class InvalidAccountError(LedgerError):
 
 class AccountNotFoundError(LedgerError):
     """No account has the given id."""
+
+
+class InvalidEntryError(LedgerError):
+    """A journal entry or line is malformed (bad date, empty description, bad line)."""
+
+
+class EntryNotFoundError(LedgerError):
+    """No journal entry has the given id."""
+
+
+class PostedEntryImmutableError(LedgerError):
+    """Posted entries can never be edited, re-posted or deleted."""
