@@ -8,7 +8,8 @@ This document describes **what was built**. The decisions made along the way, an
 |---|---|
 | Back end (§2–§4) | Built and approved. Branch `main` |
 | Command-line tool (§5) | Built and approved. Branch `main` |
-| Web app (§6) | Built. Branch `web-ui`, to be merged into `main` after your testing |
+| Web app (§6) | Built. Branch `main` |
+| Expense tracker (§9) | Designed; being built in slices 19–27 |
 | Tests | 347, all passing (`python -m pytest`) |
 
 ---
@@ -429,6 +430,125 @@ Decisions made while building, beyond what the original design specified. **D1�
 
 ## 8. Open items
 
-- **Merge `web-ui` into `main`** once you've tested the web app.
 - **Click through in a real browser.** Automated tests cover the server side and the script's maths; the in-page behaviour was checked in jsdom, not a real browser (D63).
 - **Possible later additions** (not planned): renaming accounts from the interfaces (D23), CSV export, importing bank statements.
+
+---
+
+## 9. Expense tracker (extension)
+
+A quick way to record day-to-day spending, built **on top of** the ledger. It adds no new accounting rules and changes none: the core files (`schema.sql`, `db.py`, `money.py`, `accounts.py`, `entries.py`, `reports.py`, `errors.py`) are untouched. Every expense is an ordinary posted entry made by `record_entry`, so it's balanced and immutable, and corrections still go through `reverse_entry`.
+
+### 9.1 What an expense is
+
+"Spent ₹500 on dinner from Checking" becomes one posted entry with two lines:
+
+| Account | Debit | Credit |
+|---|---:|---:|
+| Dining Out (expense) | 500.00 | |
+| Checking (asset) or Credit Card (liability) | | 500.00 |
+
+### 9.2 New tables
+
+They live in their own file, `src/ledger/expenses/schema.sql`. They're created by `ledger init`, `init-db`, and on the web app's first request, so an existing ledger picks them up.
+
+```sql
+keyword_rules (
+  id          INTEGER PRIMARY KEY,
+  keyword     TEXT NOT NULL UNIQUE COLLATE NOCASE   -- canonical: lowercase a-z 0-9, single spaces
+              CHECK (keyword <> '' AND keyword NOT GLOB '*[^a-z0-9 ]*' AND ...),
+  account_id  INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+)
+expense_settings (
+  id                    INTEGER PRIMARY KEY CHECK (id = 1),       -- exactly one row
+  default_paid_from_id  INTEGER REFERENCES accounts(id) ON DELETE SET NULL
+)
+```
+
+Triggers: a rule's account must be an **expense** account, and the default "paid from" must be an **asset or liability**. An account used by a rule or the setting can't change to a type that breaks this. As with the core, Python checks first and gives a clear message; the triggers are the backstop.
+
+### 9.3 Library (`src/ledger/expenses/`, plus `src/ledger/inr.py`)
+
+| Module | Functions |
+|---|---|
+| `inr.py` | `parse_inr_amount(text)` accepts `₹`, Indian grouping (`1,00,000`) and Western grouping (`100,000`), then hands off to `parse_amount`. `format_inr(minor)` gives `₹1,00,000.00`. |
+| `rules.py` | `canonical_keyword`, `add_rule`, `delete_rule`, `list_rules`, `rules_map`, `STARTER_RULES`, `seed_keyword_rules` |
+| `settings.py` | `get_default_paid_from`, `set_default_paid_from`, `paid_from_accounts` |
+| `quickadd.py` | `parse_quick_add(text, *, today, rules, payment_accounts, default_paid_from)` is the **pure** parser. `load_context(conn, today)` and `record_expense(conn, ...)` are the database wrappers. |
+| `spending.py` | `monthly_summary(conn, month)`, `spending_history(conn, end_month, months=12)` |
+
+### 9.4 Keyword rules
+
+- **Matching is on whole words, ignoring case.** Text is split into words, and each word is reduced to `a-z0-9` (so `Domino's` becomes `dominos`). A keyword matches when its words appear next to each other in the sentence. So `tea` doesn't match `team`.
+- **Longest keyword wins**, measured in characters. Ties go to the keyword that appears first in the sentence. So `swiggy instamart` (Groceries) beats `swiggy` (Dining Out), and `amazon fresh` beats `amazon`.
+- A keyword needs at least one letter. It can't be only payment, date or filler words (`cash`, `yesterday`, `on`): those mean something else to the parser.
+- **Starter rules** cover the 11 starter expense accounts, with common Indian merchants: Swiggy, Zomato, Blinkit, Zepto, BigBasket, DMart, Uber, Ola, Rapido, IRCTC, Jio, Airtel, Amazon, Flipkart, Myntra, BookMyShow, PVR, Apollo, PharmEasy, LIC and others. Seeding follows D3: it's idempotent, and it skips keywords that already exist and accounts that are missing.
+- **Rules page** (`/rules`): list rules grouped by account, add a rule, delete a rule, and "Add starter rules".
+
+### 9.5 Settings
+
+The **Settings page** (`/settings`) chooses the default "paid from" account from the asset and liability accounts. `ledger init --seed` sets it to Checking if nothing is set yet. With no default and no payment word, quick add asks.
+
+### 9.6 Quick-add parser
+
+`parse_quick_add` is a pure function: no database access, no clock, no AI. It takes the sentence and everything it needs as arguments and returns a `ParsedExpense` (amount, entry date, description, expense account or none, paid-from account or none, the matched keyword, and a suggested keyword). It raises `QuickAddError` for anything it can't resolve.
+
+The steps, in order:
+
+1. **Category:** the longest keyword match.
+2. **Paid from:** the payment words. `cash` → Cash; `card`, `credit card`, `cc` → Credit Card; `upi`, `gpay`, `phonepe`, `bank`, `debit card`, `netbanking` → Checking. Longest match first, and these override the default. Two words naming different accounts is an error. So is a payment word whose account doesn't exist.
+3. **Date:**
+   - `today` and `yesterday`
+   - `day before yesterday`
+   - weekday names (`monday`, `last monday`, `mon`): the most recent such day *before* today
+   - `YYYY-MM-DD` and day-first `DD/MM` or `DD/MM/YYYY`
+
+   The default is today. Two dates, or a date after today, is an error.
+4. **Amount:** exactly one number, with an optional `₹`/`rs`/`inr` before it or `/-`/`rs` after it, using Indian or Western grouping and up to 2 decimals. More than zero. No amount, or two amounts, is an error.
+5. **Description:** the words left over, after removing the amount, currency, date and payment words, and then trimming filler words (`spent`, `paid`, `on`, `for`, `at`, ...) from both ends. So `spent 500 on dinner` becomes "Dinner", and `lunch at swiggy 450 card` becomes "Lunch at swiggy". If nothing is left, the category name is used instead.
+
+| Input | Amount | Category | Paid from | Date |
+|---|---|---|---|---|
+| `spent 500 on dinner` | 500.00 | Dining Out | default | today |
+| `uber 230 cash` | 230.00 | Transport | Cash | today |
+| `1,200 groceries yesterday` | 1,200.00 | Groceries | default | yesterday |
+| `₹1,00,000 rent 01/12` | 1,00,000.00 | Rent | default | 1 Dec |
+| `300 haircut` | 300.00 | none: ask | default | today |
+
+### 9.7 Quick add on the dashboard
+
+`POST /quick-add`:
+
+- **A keyword matched, and paid-from is known:** post via `record_expense`, which builds the two lines and calls `record_entry`. The dashboard then shows a "Posted" card: amount, category ← paid from, date, description, with a **one-click Reverse** button (`POST /quick-add/<id>/reverse`, which calls `reverse_entry`, dated today as always).
+- **No keyword matched** (or no paid-from): post nothing. Show the parsed amount, date and description, and ask for the category (and paid-from if needed). A "Remember" box, ticked by default, holds the suggested keyword (the leftover words, editable). `POST /quick-add/confirm` saves the rule **and** posts the entry in one transaction.
+- **The parser failed:** show the message under the box, with your text kept (400).
+
+### 9.8 Spending reports
+
+- **Spend** for an expense account over a period is the sum of `debit − credit` on **posted** lines in that period. Drafts never count. Credits (refunds, reversals) reduce spend, and a reversal counts in the month it's dated, which is the day it was made.
+- **Monthly summary** (`/spending?month=YYYY-MM`, default this month): spend per expense account, the total, and the change against the previous month (amount and %, with no % when last month was zero). Previous/next month links.
+- **History** (`/spending/history`): the last 12 months up to this month. A table of monthly totals, an inline SVG bar chart drawn on the server (no JavaScript, no chart library), and a per-category breakdown table (categories × months).
+
+### 9.9 Money display and parsing
+
+- **Display:** every amount in the web app shows as `₹` with Indian grouping: `₹1,00,000.00`, `-₹500.00`. The CLI keeps plain `1,00,000.00`-style numbers without the symbol, because Windows consoles can't always print `₹` (same reason as D34).
+- **Parsing:** the entry form, the CLI and quick add all accept `1,00,000`, `100,000`, `100000` and an optional leading `₹`, through `parse_inr_amount`. The entry-form script does the same, still in integer paise.
+
+### 9.10 Navigation
+
+Dashboard · Spending · History · Rules · Settings · **Books ▾** (Accounts, Journal, Trial balance) · New entry. The dashboard now shows quick add, this month's spend (total, change against last month, top categories) and recent entries. The Books menu is an HTML `<details>` dropdown, so it needs no JavaScript.
+
+### 9.11 Slices
+
+| # | Slice |
+|---|---|
+| 19 | Rupee display and Indian digit grouping (`inr.py`, filter, entry form, CLI, script) |
+| 20 | Keyword rules: table, functions, starter rules |
+| 21 | Rules page |
+| 22 | Settings: table, functions, page |
+| 23 | Quick-add parser (pure, unit tested) |
+| 24 | Quick add on the dashboard: post, one-click reverse, unknown-category flow |
+| 25 | Monthly summary |
+| 26 | History with the SVG chart |
+| 27 | Navigation: Books menu, new dashboard |
