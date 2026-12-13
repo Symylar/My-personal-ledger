@@ -3,7 +3,7 @@
 import pytest
 
 from ledger.db import connect
-from ledger.expenses.rules import STARTER_RULES, add_rule, list_rules
+from ledger.expenses.rules import STARTER_INCOME_RULES, STARTER_RULES, add_rule, list_rules
 
 
 @pytest.fixture
@@ -45,10 +45,26 @@ def test_list_is_grouped_by_category(client, conn, acc):
     assert html.index("Dining Out") < html.index("swiggy") < html.index("zomato") < html.index("Other Expenses")
 
 
-def test_category_choices_are_expense_accounts_only(client):
+def test_category_choices_are_expense_and_income_accounts(client):
     html = client.get("/rules").get_data(as_text=True)
     select = html[html.index('id="account_id"'):html.index("</select>", html.index('id="account_id"'))]
-    assert "Groceries" in select and "Checking" not in select and "Salary" not in select
+    assert select.index('<optgroup label="Expenses">') < select.index("Groceries")
+    assert select.index("Groceries") < select.index('<optgroup label="Income">') < select.index("Salary")
+    assert "Checking" not in select and "Credit Card" not in select and "Opening Balance" not in select
+
+
+def test_add_income_rule_is_listed_under_income(client, conn, acc):
+    client.post("/rules", data={"keyword": "Payroll", "account_id": acc["Salary"]})
+    add_rule(conn, "haircut", acc["Other Expenses"])
+    html = client.get("/rules").get_data(as_text=True)
+    assert "2 rules" in html
+    assert html.index("Expense rules") < html.index("rule haircut") < html.index("Income rules") < html.index("rule payroll")
+
+
+def test_only_the_kinds_with_rules_get_a_table(client, conn, acc):
+    add_rule(conn, "payroll", acc["Salary"])
+    html = client.get("/rules").get_data(as_text=True)
+    assert "Income rules" in html and "Expense rules" not in html
 
 
 def test_add_rule(client, conn, acc):
@@ -63,8 +79,8 @@ def test_add_rule(client, conn, acc):
     [
         ("cash", "Other Expenses", "already means something"),
         ("500", "Other Expenses", "at least one letter"),
-        ("haircut", "Checking", "expense account"),
-        ("haircut", None, "Choose an expense account"),
+        ("haircut", "Checking", "rules need an expense or income account"),
+        ("haircut", None, "Choose a category"),
     ],
 )
 def test_add_rule_errors_keep_your_input(client, conn, acc, keyword, account, message):
@@ -110,14 +126,14 @@ def test_seed_button_adds_the_tracker_accounts_once(client, conn):
     assert {"Gifts Received", "Gift Card"} <= names()
     assert "Added the starter accounts Gifts Received and Gift Card" in client.get("/rules").get_data(as_text=True)
     client.post("/rules/seed")
-    assert "starter accounts" not in client.get("/rules").get_data(as_text=True)
+    assert "Added the starter account" not in client.get("/rules").get_data(as_text=True)
 
 
 def test_seed_button(client, conn):
     resp = client.post("/rules/seed")
     assert resp.status_code == 303
-    total = sum(len(k) for k in STARTER_RULES.values())
-    assert len(list_rules(conn)) == total
+    total = sum(len(k) for rules in (STARTER_RULES, STARTER_INCOME_RULES) for k in rules.values())
+    assert len(list_rules(conn)) == total  # the button also adds Gifts Received, so the gift rules land
     assert f"Added {total} starter rules" in client.get("/rules").get_data(as_text=True)
     client.post("/rules/seed")
     assert "already here" in client.get("/rules").get_data(as_text=True)

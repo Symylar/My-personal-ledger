@@ -335,7 +335,7 @@ def test_load_context(ledger_db):
     conn, acc = ledger_db
     ctx = load_context(conn)
     assert ctx.today == TODAY and ctx.default_paid_from == acc["Checking"]
-    assert ctx.rules == rules_map(conn)
+    assert ctx.rules == rules_map(conn, types=("expense",))  # income rules arrive in slice 31
 
 
 def test_parse_for_uses_the_ledgers_rules(ledger_db):

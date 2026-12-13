@@ -1,4 +1,4 @@
-"""Keyword rules page: list, add, delete, and add the starter rules."""
+"""Keyword rules page: list, add, delete, and add the starter rules (expense and income)."""
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
@@ -13,15 +13,17 @@ bp = Blueprint("rules", __name__)
 
 def _render(form: dict | None = None, error: str | None = None, status: int = 200):
     conn = get_conn()
-    groups: dict[str, list] = {}
-    for rule in list_rules(conn):
-        groups.setdefault(rule.account_name, []).append(rule)
+    rules = list_rules(conn)
+    groups: dict[str, dict[str, list]] = {"expense": {}, "income": {}}
+    for rule in rules:
+        groups[rule.account_type].setdefault(rule.account_name, []).append(rule)
     return (
         render_template(
             "rules.html",
             groups=groups,
-            rule_count=sum(len(r) for r in groups.values()),
+            rule_count=len(rules),
             expense_accounts=list_accounts(conn, type="expense"),
+            income_accounts=list_accounts(conn, type="income"),
             form=form or {"keyword": "", "account_id": ""},
             error=error,
         ),
@@ -40,7 +42,7 @@ def create():
     account_text = request.form.get("account_id", "").strip()
     form = {"keyword": keyword, "account_id": account_text}
     if not account_text.isdigit():
-        return _render(form, "Choose an expense account.", 400)
+        return _render(form, "Choose a category.", 400)
     try:
         add_rule(get_conn(), keyword, int(account_text))
     except LedgerError as err:  # bad keyword, duplicate, wrong or unknown account

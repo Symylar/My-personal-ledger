@@ -293,7 +293,7 @@ def payment_accounts(conn: sqlite3.Connection) -> dict[str, int | None]:
 def load_context(conn: sqlite3.Connection, today: date | None = None) -> QuickAddContext:
     return QuickAddContext(
         today=entries._today() if today is None else today,
-        rules=rules_map(conn),
+        rules=rules_map(conn, types=("expense",)),  # income rules come with income quick add
         payment_accounts=payment_accounts(conn),
         default_paid_from=get_default_paid_from(conn),
     )

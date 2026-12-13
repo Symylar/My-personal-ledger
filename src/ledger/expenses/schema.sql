@@ -1,7 +1,7 @@
 -- Expense tracker tables. Additive only: nothing here changes the ledger's
 -- own tables or triggers. Every statement is idempotent (IF NOT EXISTS).
 
--- A keyword maps to an expense account. Stored in canonical form: lowercase
+-- A keyword maps to an expense or income account. Stored in canonical form: lowercase
 -- a-z and 0-9 words separated by single spaces (see expenses.vocab).
 CREATE TABLE IF NOT EXISTS keyword_rules (
     id          INTEGER PRIMARY KEY,
@@ -25,19 +25,24 @@ CREATE TABLE IF NOT EXISTS expense_settings (
 
 INSERT OR IGNORE INTO expense_settings (id) VALUES (1);
 
--- A rule must point at an expense account.
-CREATE TRIGGER IF NOT EXISTS keyword_rule_insert_expense_only
+-- A rule must point at an expense or income account (§10.3). The first
+-- version allowed expense accounts only; its triggers are dropped so that
+-- existing ledgers pick up the new rule.
+DROP TRIGGER IF EXISTS keyword_rule_insert_expense_only;
+DROP TRIGGER IF EXISTS keyword_rule_update_expense_only;
+
+CREATE TRIGGER IF NOT EXISTS keyword_rule_insert_category
 BEFORE INSERT ON keyword_rules
-WHEN (SELECT type FROM accounts WHERE id = NEW.account_id) IS NOT 'expense'
+WHEN coalesce((SELECT type FROM accounts WHERE id = NEW.account_id), '') NOT IN ('expense', 'income')
 BEGIN
-    SELECT RAISE(ABORT, 'keyword rules must point at an expense account');
+    SELECT RAISE(ABORT, 'keyword rules must point at an expense or income account');
 END;
 
-CREATE TRIGGER IF NOT EXISTS keyword_rule_update_expense_only
+CREATE TRIGGER IF NOT EXISTS keyword_rule_update_category
 BEFORE UPDATE OF account_id ON keyword_rules
-WHEN (SELECT type FROM accounts WHERE id = NEW.account_id) IS NOT 'expense'
+WHEN coalesce((SELECT type FROM accounts WHERE id = NEW.account_id), '') NOT IN ('expense', 'income')
 BEGIN
-    SELECT RAISE(ABORT, 'keyword rules must point at an expense account');
+    SELECT RAISE(ABORT, 'keyword rules must point at an expense or income account');
 END;
 
 -- The default "paid from" account must be an asset or a liability.
@@ -57,13 +62,16 @@ BEGIN
     SELECT RAISE(ABORT, 'the default paid-from account must be an asset or liability account');
 END;
 
--- An account used by a rule or the setting can't change to a type that breaks them.
-CREATE TRIGGER IF NOT EXISTS expense_links_freeze_account_type
+-- An account used by a rule or a setting can't change to a type that breaks them.
+-- Recreated each time so that existing ledgers get the current version.
+DROP TRIGGER IF EXISTS expense_links_freeze_account_type;
+
+CREATE TRIGGER expense_links_freeze_account_type
 BEFORE UPDATE OF type ON accounts
 WHEN NEW.type <> OLD.type
 BEGIN
-    SELECT RAISE(ABORT, 'account is used by keyword rules, so it must stay an expense account')
-    WHERE NEW.type <> 'expense'
+    SELECT RAISE(ABORT, 'account is used by keyword rules, so it must stay an expense or income account')
+    WHERE NEW.type NOT IN ('expense', 'income')
       AND EXISTS (SELECT 1 FROM keyword_rules WHERE account_id = OLD.id);
     SELECT RAISE(ABORT, 'account is the default paid-from account, so it must stay an asset or liability')
     WHERE NEW.type NOT IN ('asset', 'liability')

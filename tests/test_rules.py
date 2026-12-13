@@ -9,6 +9,7 @@ from ledger.errors import AccountNotFoundError
 from ledger.expenses import init_expense_schema
 from ledger.expenses.errors import InvalidRuleError, RuleNotFoundError
 from ledger.expenses.rules import (
+    STARTER_INCOME_RULES,
     STARTER_RULES,
     add_rule,
     canonical_keyword,
@@ -17,6 +18,7 @@ from ledger.expenses.rules import (
     rules_map,
     seed_keyword_rules,
 )
+from ledger.expenses.starter import seed_tracker_accounts
 from ledger.seed import seed_chart_of_accounts
 
 
@@ -29,6 +31,7 @@ def conn(conn):
 @pytest.fixture
 def seeded(conn):
     seed_chart_of_accounts(conn)
+    seed_tracker_accounts(conn)
     return {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM accounts")}
 
 
@@ -92,11 +95,30 @@ def test_duplicate_keyword_ignoring_case_and_spacing(conn, seeded):
         add_rule(conn, "  swiggy   INSTAMART", seeded["Dining Out"])
 
 
-@pytest.mark.parametrize("name", ["Checking", "Credit Card", "Salary", "Opening Balance"])
-def test_rule_needs_an_expense_account(conn, seeded, name):
-    with pytest.raises(InvalidRuleError, match="expense account"):
+@pytest.mark.parametrize(
+    "name, message",
+    [
+        ("Checking", "Checking is an asset account; rules need an expense or income account"),
+        ("Credit Card", "Credit Card is a liability account"),
+        ("Opening Balance", "Opening Balance is an equity account"),
+    ],
+)
+def test_rule_needs_an_expense_or_income_account(conn, seeded, name, message):
+    with pytest.raises(InvalidRuleError, match=message):
         add_rule(conn, "something", seeded[name])
     assert list_rules(conn) == []
+
+
+def test_rule_can_point_at_an_income_account(conn, seeded):
+    add_rule(conn, "Payroll", seeded["Salary"])
+    add_rule(conn, "haircut", seeded["Other Expenses"])
+    rules = list_rules(conn)
+    assert [(r.keyword, r.account_name, r.account_type) for r in rules] == [
+        ("haircut", "Other Expenses", "expense"),  # expense rules first, then income
+        ("payroll", "Salary", "income"),
+    ]
+    assert rules_map(conn)["payroll"] == seeded["Salary"]
+    assert rules_map(conn, types=("expense",)) == {"haircut": seeded["Other Expenses"]}
 
 
 def test_rule_needs_an_existing_account(conn, seeded):
@@ -123,7 +145,7 @@ def test_starter_rules_cover_every_starter_expense_account():
 
 
 def test_starter_keywords_are_canonical_and_unique():
-    keywords = [k for ks in STARTER_RULES.values() for k in ks]
+    keywords = [k for rules in (STARTER_RULES, STARTER_INCOME_RULES) for ks in rules.values() for k in ks]
     assert len(keywords) == len(set(keywords))
     assert all(canonical_keyword(k) == k for k in keywords)
 
@@ -134,8 +156,33 @@ def test_starter_rules_include_indian_merchants():
             "irctc", "jio", "airtel", "flipkart", "myntra", "bookmyshow", "lic", "pharmeasy"} <= keywords
 
 
+def test_starter_income_rules():
+    from ledger.expenses.starter import TRACKER_ACCOUNTS
+    from ledger.seed import STARTER_ACCOUNTS
+
+    income_names = {n for n, t in (*STARTER_ACCOUNTS, *TRACKER_ACCOUNTS) if t == "income"}
+    assert set(STARTER_INCOME_RULES) == income_names
+    assert {"salary", "payroll", "bonus"} <= set(STARTER_INCOME_RULES["Salary"])
+    assert {"gift", "gifted", "shagun"} <= set(STARTER_INCOME_RULES["Gifts Received"])
+    assert "interest" in STARTER_INCOME_RULES["Interest"]
+    assert "gift" not in STARTER_RULES["Other Expenses"]  # moved to Gifts Received
+
+
+def test_seed_adds_income_rules_to_income_accounts(conn, seeded):
+    seed_keyword_rules(conn)
+    m = rules_map(conn)
+    assert m["salary"] == m["bonus"] == seeded["Salary"]
+    assert m["gift"] == m["shagun"] == seeded["Gifts Received"]
+    assert m["interest"] == seeded["Interest"]
+
+
+def test_seed_skips_an_income_starter_name_that_is_not_an_income_account(conn):
+    create_account(conn, "Salary", "expense")  # odd, but yours
+    assert seed_keyword_rules(conn) == 0
+
+
 def test_seed_is_idempotent(conn, seeded):
-    total = sum(len(k) for k in STARTER_RULES.values())
+    total = sum(len(k) for rules in (STARTER_RULES, STARTER_INCOME_RULES) for k in rules.values())
     assert seed_keyword_rules(conn) == total
     assert seed_keyword_rules(conn) == 0
     assert len(list_rules(conn)) == total
@@ -158,12 +205,43 @@ def test_seed_skips_a_starter_name_that_is_not_an_expense_account(conn):
 
 # --- the database backstop ---------------------------------------------------------
 
-def test_db_rejects_rule_for_non_expense_account(conn, seeded):
-    with pytest.raises(sqlite3.IntegrityError, match="expense account"):
-        conn.execute("INSERT INTO keyword_rules (keyword, account_id) VALUES ('x', ?)", (seeded["Checking"],))
+@pytest.mark.parametrize("name", ["Checking", "Credit Card", "Opening Balance"])
+def test_db_rejects_rule_for_other_account_types(conn, seeded, name):
+    message = "must point at an expense or income account"
+    with pytest.raises(sqlite3.IntegrityError, match=message):
+        conn.execute("INSERT INTO keyword_rules (keyword, account_id) VALUES ('x', ?)", (seeded[name],))
     rid = add_rule(conn, "haircut", seeded["Other Expenses"])
-    with pytest.raises(sqlite3.IntegrityError, match="expense account"):
-        conn.execute("UPDATE keyword_rules SET account_id = ? WHERE id = ?", (seeded["Salary"], rid))
+    with pytest.raises(sqlite3.IntegrityError, match=message):
+        conn.execute("UPDATE keyword_rules SET account_id = ? WHERE id = ?", (seeded[name], rid))
+
+
+def test_db_rejects_rule_for_missing_account(conn, seeded):
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("INSERT INTO keyword_rules (keyword, account_id) VALUES ('x', 999)")
+
+
+def test_db_accepts_income_rules(conn, seeded):
+    conn.execute("INSERT INTO keyword_rules (keyword, account_id) VALUES ('payroll', ?)", (seeded["Salary"],))
+    conn.execute("UPDATE keyword_rules SET account_id = ? WHERE keyword = 'payroll'", (seeded["Interest"],))
+    assert rules_map(conn) == {"payroll": seeded["Interest"]}
+
+
+def test_existing_ledger_gets_the_new_rule_triggers(conn, seeded):
+    """A ledger made by the first tracker version had expense-only triggers; they're replaced."""
+    conn.executescript("""
+        DROP TRIGGER keyword_rule_insert_category;
+        DROP TRIGGER keyword_rule_update_category;
+        CREATE TRIGGER keyword_rule_insert_expense_only BEFORE INSERT ON keyword_rules
+        WHEN (SELECT type FROM accounts WHERE id = NEW.account_id) IS NOT 'expense'
+        BEGIN SELECT RAISE(ABORT, 'keyword rules must point at an expense account'); END;
+    """)
+    with pytest.raises(sqlite3.IntegrityError):
+        add_rule(conn, "salary", seeded["Salary"])  # Python allows it; the old trigger doesn't
+    init_expense_schema(conn)  # what the web app and `ledger init` do
+    add_rule(conn, "salary", seeded["Salary"])
+    names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'")}
+    assert "keyword_rule_insert_expense_only" not in names
+    assert {"keyword_rule_insert_category", "keyword_rule_update_category"} <= names
 
 
 @pytest.mark.parametrize("keyword", ["Swiggy", " swiggy", "swiggy ", "swiggy  go", "dom's", "", "500"])
@@ -179,10 +257,13 @@ def test_db_rejects_duplicate_keyword(conn, seeded):
         conn.execute("INSERT INTO keyword_rules (keyword, account_id) VALUES ('swiggy', ?)", (seeded["Groceries"],))
 
 
-def test_account_with_rules_must_stay_an_expense_account(conn, seeded):
+def test_account_with_rules_must_stay_an_expense_or_income_account(conn, seeded):
     add_rule(conn, "haircut", seeded["Other Expenses"])
-    with pytest.raises(sqlite3.IntegrityError, match="stay an expense account"):
-        conn.execute("UPDATE accounts SET type = 'asset' WHERE id = ?", (seeded["Other Expenses"],))
+    add_rule(conn, "payroll", seeded["Salary"])
+    for name in ("Other Expenses", "Salary"):
+        with pytest.raises(sqlite3.IntegrityError, match="stay an expense or income account"):
+            conn.execute("UPDATE accounts SET type = 'asset' WHERE id = ?", (seeded[name],))
+    conn.execute("UPDATE accounts SET type = 'income' WHERE id = ?", (seeded["Other Expenses"],))  # still a category
     # an account without rules or lines can still change type, as before
     conn.execute("UPDATE accounts SET type = 'asset' WHERE id = ?", (seeded["Shopping"],))
 
