@@ -310,3 +310,14 @@ def test_entry_add_accepts_indian_grouping_and_shows_it(seeded, db):
     assert code == 0, out
     code, out, _ = seeded("trial-balance")
     assert "1,00,000.00" in out and "₹" not in out  # Indian grouping, no rupee sign on the console
+
+
+def test_init_seed_adds_starter_keyword_rules(run, db):
+    from ledger.expenses.rules import STARTER_RULES, list_rules
+
+    code, out, _ = run("init", "--seed")
+    assert code == 0 and "starter keyword rules" in out
+    conn = connect(db)
+    assert len(list_rules(conn)) == sum(len(k) for k in STARTER_RULES.values())
+    conn.close()
+    assert "Added 0 starter keyword rules" in run("init", "--seed")[1]  # safe to repeat

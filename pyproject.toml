@@ -19,7 +19,7 @@ dev = ["pytest>=8", "hypothesis>=6"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-ledger = ["schema.sql", "web/templates/*.html", "web/static/*"]
+ledger = ["schema.sql", "expenses/schema.sql", "web/templates/*.html", "web/static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

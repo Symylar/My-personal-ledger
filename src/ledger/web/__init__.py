@@ -56,14 +56,18 @@ def create_app(config: dict | None = None) -> Flask:
     def init_db_command(seed: bool) -> None:
         """Create the ledger file (safe to run again)."""
         from ledger.db import connect, init_schema
+        from ledger.expenses import init_expense_schema
+        from ledger.expenses.rules import seed_keyword_rules
         from ledger.seed import seed_chart_of_accounts
 
         conn = connect(app.config["DATABASE"])
         try:
             init_schema(conn)
+            init_expense_schema(conn)
             click.echo(f"Ledger ready at {app.config['DATABASE']}")
             if seed:
                 click.echo(f"Added {seed_chart_of_accounts(conn)} starter accounts")
+                click.echo(f"Added {seed_keyword_rules(conn)} starter keyword rules")
         finally:
             conn.close()
 

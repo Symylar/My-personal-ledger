@@ -15,6 +15,8 @@ from ledger import entries, reports
 from ledger.accounts import ACCOUNT_TYPES, create_account, get_account_by_name, list_accounts
 from ledger.db import DEFAULT_DB, connect, init_schema
 from ledger.entries import ENTRY_STATUSES, Line
+from ledger.expenses import init_expense_schema
+from ledger.expenses.rules import seed_keyword_rules
 from ledger.errors import LedgerError
 from ledger.inr import format_inr, parse_inr_amount
 from ledger.seed import seed_chart_of_accounts
@@ -51,10 +53,12 @@ def _account_names(conn) -> dict[int, str]:
 
 def cmd_init(conn, args, out):
     init_schema(conn)
+    init_expense_schema(conn)
     print(f"Ledger ready at {args.db}", file=out)
     if args.seed:
         created = seed_chart_of_accounts(conn)
         print(f"Added {created} starter accounts", file=out)
+        print(f"Added {seed_keyword_rules(conn)} starter keyword rules", file=out)
 
 
 def cmd_accounts_list(conn, args, out):
@@ -175,7 +179,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     s = sub.add_parser("init", help="create the ledger file")
-    s.add_argument("--seed", action="store_true", help="add the starter chart of accounts")
+    s.add_argument("--seed", action="store_true", help="add the starter accounts and keyword rules")
     s.set_defaults(func=cmd_init, needs_existing=False)
 
     acc = sub.add_parser("accounts", help="list or add accounts")
