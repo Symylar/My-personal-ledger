@@ -6,7 +6,7 @@ from ledger.accounts import list_accounts
 from ledger import entries
 from ledger.entries import count_drafts, get_entry, list_entries
 from ledger.errors import EntryNotFoundError
-from ledger.expenses.settings import paid_from_accounts
+from ledger.expenses.settings import paid_from_accounts, received_into_accounts
 from ledger.expenses.spending import month_label, monthly_summary
 from ledger.web.db import get_conn
 
@@ -23,16 +23,22 @@ def _posted_card(conn, text: str | None):
         return None
     if not entry.is_posted:
         return None
-    names = {a.id: a.name for a in list_accounts(conn)}
+    accounts = {a.id: a for a in list_accounts(conn)}
+    names = {i: a.name for i, a in accounts.items()}
+    income = any(l.credit and accounts[l.account_id].type == "income" for l in entry.lines)
     return {
         "entry": entry,
+        "kind": "income" if income else "expense",
         "categories": ", ".join(dict.fromkeys(names[l.account_id] for l in entry.lines if l.debit)),
         "paid_from": ", ".join(dict.fromkeys(names[l.account_id] for l in entry.lines if l.credit)),
     }
 
 
-def render_dashboard(quick: dict | None = None, confirm: dict | None = None, status: int = 200):
-    """The dashboard, optionally with quick-add state: an error, or a confirm panel."""
+def render_dashboard(
+    quick: dict | None = None, confirm: dict | None = None, ask_kind: dict | None = None, status: int = 200
+):
+    """The dashboard, optionally with quick-add state: an error, the "income or
+    expense?" question, or a confirm panel."""
     conn = get_conn()
     month = monthly_summary(conn, entries._today())
     return (
@@ -45,9 +51,11 @@ def render_dashboard(quick: dict | None = None, confirm: dict | None = None, sta
             recent=list_entries(conn, limit=5),
             quick=quick or {"text": "", "error": None},
             confirm=confirm,
-            posted=None if confirm else _posted_card(conn, request.args.get("posted")),
-            expense_accounts=list_accounts(conn, type="expense") if confirm else [],
-            paid_from_choices=paid_from_accounts(conn) if confirm else [],
+            ask_kind=ask_kind,
+            posted=None if confirm or ask_kind else _posted_card(conn, request.args.get("posted")),
+            category_choices=list_accounts(conn, type=confirm["kind"]) if confirm else [],
+            money_choices=(received_into_accounts(conn) if confirm["kind"] == "income" else paid_from_accounts(conn))
+            if confirm else [],
         ),
         status,
     )

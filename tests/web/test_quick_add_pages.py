@@ -136,8 +136,17 @@ def test_parse_error_keeps_the_text(client, conn, acc, text, message):
 
 # --- nothing matches: ask for the category, then remember it -----------------------------------
 
-def test_unknown_category_asks_and_posts_nothing(client, conn, acc):
+def test_unknown_category_asks_income_or_expense_first(client, conn, acc):
     resp = client.post("/quick-add", data={"text": "300 haircut"})
+    html = resp.get_data(as_text=True)
+    assert resp.status_code == 200 and entry_count(conn) == 0
+    assert "Is ₹300.00 for “Haircut” income or an expense?" in html
+    assert 'name="kind" value="expense"' in html and 'name="kind" value="income"' in html
+    assert 'action="/quick-add/confirm"' not in html  # the category comes next
+
+
+def test_unknown_category_asks_and_posts_nothing(client, conn, acc):
+    resp = client.post("/quick-add", data={"text": "300 haircut", "kind": "expense"})
     html = resp.get_data(as_text=True)
     assert resp.status_code == 200 and entry_count(conn) == 0
     assert "Which category is ₹300.00 for “Haircut”?" in html
