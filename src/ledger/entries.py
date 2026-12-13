@@ -256,3 +256,87 @@ def reverse_entry(
         new_id = _insert_draft(conn, _today(), description, swapped, reverses_entry_id=entry_id)
         post_entry(conn, new_id)
     return new_id
+
+
+def update_draft(
+    conn: sqlite3.Connection,
+    entry_id: int,
+    entry_date: date | str,
+    description: str,
+    lines: Iterable[Line],
+) -> None:
+    """Replace a draft's header and all of its lines in one step. Drafts only."""
+    entry_date = iso_date(entry_date)
+    description = _clean_description(description)
+    lines = _check_lines(lines)
+    with transaction(conn):
+        if _status(conn, entry_id) == "posted":
+            raise PostedEntryImmutableError(
+                f"entry #{entry_id} is posted and cannot be edited; reverse it instead"
+            )
+        _check_accounts_exist(conn, lines)
+        conn.execute(
+            "UPDATE journal_entries SET entry_date = ?, description = ? WHERE id = ?",
+            (entry_date, description, entry_id),
+        )
+        conn.execute("DELETE FROM journal_lines WHERE entry_id = ?", (entry_id,))
+        _insert_lines(conn, entry_id, lines)
+
+
+@dataclass(frozen=True)
+class EntrySummary:
+    """One row of a journal listing."""
+
+    id: int
+    entry_date: str
+    description: str
+    status: str
+    total_debit: int
+    reverses_entry_id: int | None
+    reversed_by_entry_id: int | None
+
+
+ENTRY_STATUSES = ("draft", "posted")
+
+_LIST_SQL = """
+SELECT e.id, e.entry_date, e.description, e.status, e.reverses_entry_id,
+       r.id AS reversed_by_entry_id,
+       (SELECT COALESCE(SUM(debit), 0) FROM journal_lines WHERE entry_id = e.id) AS total_debit
+FROM journal_entries e
+LEFT JOIN journal_entries r ON r.reverses_entry_id = e.id
+WHERE (:status IS NULL OR e.status = :status)
+  AND (:account_id IS NULL OR EXISTS (
+        SELECT 1 FROM journal_lines WHERE entry_id = e.id AND account_id = :account_id))
+ORDER BY e.entry_date DESC, e.id DESC
+LIMIT :limit
+"""
+
+
+def list_entries(
+    conn: sqlite3.Connection,
+    status: str | None = None,
+    account_id: int | None = None,
+    limit: int | None = None,
+) -> list[EntrySummary]:
+    """Entries newest first (by date, then id), optionally filtered."""
+    if status is not None and status not in ENTRY_STATUSES:
+        raise InvalidEntryError(f"unknown status {status!r}; expected draft or posted")
+    if limit is not None and (not is_int_amount(limit) or limit < 1):
+        raise InvalidEntryError(f"limit must be a positive integer, got {limit!r}")
+    rows = conn.execute(
+        _LIST_SQL,
+        {"status": status, "account_id": account_id, "limit": -1 if limit is None else limit},
+    )
+    return [
+        EntrySummary(
+            r["id"], r["entry_date"], r["description"], r["status"],
+            r["total_debit"], r["reverses_entry_id"], r["reversed_by_entry_id"],
+        )
+        for r in rows
+    ]
+
+
+def count_drafts(conn: sqlite3.Connection) -> int:
+    return conn.execute(
+        "SELECT COUNT(*) FROM journal_entries WHERE status = 'draft'"
+    ).fetchone()[0]

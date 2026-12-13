@@ -86,3 +86,34 @@ def trial_balance(conn: sqlite3.Connection, as_of: date | str | None = None) -> 
         total_debit=sum(r.debit for r in rows),
         total_credit=sum(r.credit for r in rows),
     )
+
+
+@dataclass(frozen=True)
+class AccountBalance:
+    account_id: int
+    name: str
+    type: str
+    debit: int  # total posted debits
+    credit: int  # total posted credits
+    balance: int  # on the account's normal side
+
+
+def balances_by_account(
+    conn: sqlite3.Connection, as_of: date | str | None = None
+) -> list[AccountBalance]:
+    """Every account with its posted totals and normal-side balance, in one query."""
+    return [
+        AccountBalance(
+            r["id"], r["name"], r["type"], r["debit"], r["credit"],
+            normal_balance(r["type"], r["debit"], r["credit"]),
+        )
+        for r in _totals(conn, as_of)
+    ]
+
+
+def totals_by_type(conn: sqlite3.Connection, as_of: date | str | None = None) -> dict[str, int]:
+    """Sum of normal-side balances per account type. Always has all five types."""
+    totals = {t: 0 for t in ACCOUNT_TYPES}
+    for b in balances_by_account(conn, as_of):
+        totals[b.type] += b.balance
+    return totals
