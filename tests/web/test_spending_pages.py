@@ -44,6 +44,59 @@ def table(html):
     return html[html.index("<table"):html.index("</table>")]
 
 
+def income_table(html):
+    start = html.index('class="t income-table"')
+    return html[start:html.index("</table>", start)]
+
+
+@pytest.fixture
+def earnings(books, acc):
+    def earn(day, source, amount, into="Checking"):
+        record_entry(books, day, source, [Line(acc[into], debit=amount), Line(acc[source], credit=amount)])
+
+    earn("2026-11-01", "Salary", 8000000)
+    earn("2026-12-01", "Salary", 8500000)
+    earn("2026-12-20", "Interest", 12000, into="Savings")
+    return books
+
+
+def test_income_by_account_total_and_net(client, earnings):
+    html = client.get("/spending?month=2026-12").get_data(as_text=True)
+    t = income_table(html)
+    assert t.index("Salary") < t.index("Interest")  # biggest first
+    assert "₹85,000.00" in t and "₹80,000.00" in t and "₹120.00" in t
+    tfoot = t[t.index("<tfoot>"):]
+    assert "Total income" in tfoot and "₹85,120.00" in tfoot
+    net = tfoot[tfoot.index("Net (income − spend)"):]
+    assert "₹79,890.00" in net  # 85,120 − 5,230
+    assert "₹74,500.00" in net  # November: 80,000 − 5,500
+    assert 'class="change change-up good-up">▲ ₹5,000.00 (6%)' in t  # more salary is good news
+
+
+def test_stat_cards_show_income_spend_and_net(client, earnings):
+    html = client.get("/spending?month=2026-12").get_data(as_text=True)
+    stats = html[html.index('<dl class="stats">'):html.index("</dl>")]
+    assert stats.index("Income in December 2026") < stats.index("Spent in December 2026") < stats.index("Net (income − spend)")
+    assert "₹85,120.00" in stats and "₹5,230.00" in stats and "₹79,890.00" in stats
+    assert "net-negative" not in stats
+
+
+def test_negative_net_is_marked(client, books):
+    html = client.get("/spending?month=2026-12").get_data(as_text=True)
+    stats = html[html.index('<dl class="stats">'):html.index("</dl>")]
+    assert 'class="net-negative">-₹5,230.00' in stats  # spent with no income
+
+
+def test_no_income_message(client, books):
+    html = client.get("/spending?month=2026-12").get_data(as_text=True)
+    assert "No income in December 2026 or November 2026" in html
+
+
+def test_nav_calls_it_summary(client):
+    html = client.get("/spending").get_data(as_text=True)
+    assert 'href="/spending" aria-current="page">Summary</a>' in html
+
+
 def test_defaults_to_this_month(client, books):
     html = client.get("/spending").get_data(as_text=True)
     assert "December 2026" in html and "November 2026" in html
@@ -64,7 +117,7 @@ def test_total_and_change(client, books):
 
 def test_other_month(client, books):
     html = client.get("/spending?month=2026-11").get_data(as_text=True)
-    assert "Spending <span class=\"muted\">November 2026</span>" in html
+    assert "Monthly summary <span class=\"muted\">November 2026</span>" in html
     assert "₹5,500.00" in html and "October 2026" in html
 
 

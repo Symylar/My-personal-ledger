@@ -12,7 +12,7 @@
       <a class="brand" href="{{ url_for('dashboard.index') }}">Ledger</a>
       {% set ep = request.endpoint or '' %}
       <a href="{{ url_for('dashboard.index') }}"{% if ep == 'dashboard.index' %} aria-current="page"{% endif %}>Dashboard</a>
-      <a href="{{ url_for('spending.summary') }}"{% if ep == 'spending.summary' %} aria-current="page"{% endif %}>Spending</a>
+      <a href="{{ url_for('spending.summary') }}"{% if ep == 'spending.summary' %} aria-current="page"{% endif %}>Summary</a>
       <a href="{{ url_for('spending.history') }}"{% if ep == 'spending.history' %} aria-current="page"{% endif %}>History</a>
       <a href="{{ url_for('rules.index') }}"{% if ep.startswith('rules.') %} aria-current="page"{% endif %}>Rules</a>
       <a href="{{ url_for('settings.index') }}"{% if ep.startswith('settings.') %} aria-current="page"{% endif %}>Settings</a>

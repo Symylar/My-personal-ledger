@@ -129,6 +129,9 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .change { white-space: nowrap; }
 .change-up { color: var(--error); }
 .change-down { color: var(--accent); }
+.good-up.change-up { color: var(--accent); } .good-up.change-down { color: var(--error); }
+.card-note { margin: 6px 0 0; }
+.net-negative { color: var(--error); }
 .change-dd { font-size: 20px !important; }
 .chart-panel .chart { margin: 0; padding: 16px 20px 12px; }
 .chart svg { width: 100%; height: auto; display: block; font: 12px Inter, system-ui, "Segoe UI", sans-serif; }

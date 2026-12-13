@@ -1,7 +1,8 @@
-"""Spending reports: per expense account per month, from posted entries only.
+"""Spending and income reports: per account per month, from posted entries only.
 
 Spend for an expense account is the sum of (debit - credit) on posted lines,
-so refunds and reversals (credits to the expense account) reduce it. A
+so refunds and reversals (credits to the expense account) reduce it. Income
+for an income account is the mirror, (credit - debit) (DESIGN.md §10.6). A
 reversal counts in the month it is dated, which is the day it was made.
 """
 
@@ -16,16 +17,18 @@ from ledger.expenses.errors import InvalidMonthError
 
 _MONTH_RE = re.compile(r"^(\d{4})-(\d{2})$")
 
-_SPEND_SQL = """
+_NET_SQL = """
 SELECT l.account_id, substr(e.entry_date, 1, 7) AS month,
        SUM(l.debit) - SUM(l.credit) AS net
 FROM journal_lines l
 JOIN journal_entries e ON e.id = l.entry_id
 JOIN accounts a ON a.id = l.account_id
-WHERE e.status = 'posted' AND a.type = 'expense'
+WHERE e.status = 'posted' AND a.type = :type
   AND e.entry_date >= :start AND e.entry_date < :end
 GROUP BY l.account_id, month
 """
+
+EXPENSE, INCOME = "expense", "income"
 
 
 def parse_month(value: str | date) -> str:
@@ -51,10 +54,17 @@ def month_label(month: str) -> str:
     return date(year, mon, 1).strftime("%B %Y")
 
 
+def _net_by_month(
+    conn: sqlite3.Connection, first: str, last: str, type_: str = EXPENSE
+) -> dict[tuple[int, str], int]:
+    """(account_id, 'YYYY-MM') -> net spend (expense) or net income (income), months first..last inclusive."""
+    params = {"start": f"{first}-01", "end": f"{shift_month(last, 1)}-01", "type": type_}
+    sign = -1 if type_ == INCOME else 1  # income grows with credits
+    return {(r["account_id"], r["month"]): sign * r["net"] for r in conn.execute(_NET_SQL, params)}
+
+
 def _spend_by_month(conn: sqlite3.Connection, first: str, last: str) -> dict[tuple[int, str], int]:
-    """(account_id, 'YYYY-MM') -> net spend, for months first..last inclusive."""
-    params = {"start": f"{first}-01", "end": f"{shift_month(last, 1)}-01"}
-    return {(r["account_id"], r["month"]): r["net"] for r in conn.execute(_SPEND_SQL, params)}
+    return _net_by_month(conn, first, last, EXPENSE)
 
 
 def percent_change(current: int, previous: int) -> int | None:
@@ -84,9 +94,12 @@ class CategorySpend:
 class MonthlySummary:
     month: str
     previous_month: str
-    rows: tuple[CategorySpend, ...]  # accounts with spend this month or last, biggest first
-    total: int
+    rows: tuple[CategorySpend, ...]  # expense accounts with spend this month or last, biggest first
+    total: int  # total spend
     previous_total: int
+    income_rows: tuple[CategorySpend, ...] = ()  # income accounts with income this month or last
+    income_total: int = 0
+    previous_income_total: int = 0
 
     @property
     def change(self) -> int:
@@ -96,24 +109,46 @@ class MonthlySummary:
     def percent(self) -> int | None:
         return percent_change(self.total, self.previous_total)
 
+    @property
+    def income_change(self) -> int:
+        return self.income_total - self.previous_income_total
 
-def monthly_summary(conn: sqlite3.Connection, month: str | date) -> MonthlySummary:
-    """Spend per expense account for a month, with the previous month for comparison."""
-    month = parse_month(month)
-    previous = shift_month(month, -1)
-    spend = _spend_by_month(conn, previous, month)
+    @property
+    def net(self) -> int:
+        """Income minus spend: what was left over (negative: spent more than came in)."""
+        return self.income_total - self.total
+
+    @property
+    def previous_net(self) -> int:
+        return self.previous_income_total - self.previous_total
+
+
+def _month_rows(conn, type_: str, month: str, previous: str) -> list[CategorySpend]:
+    amounts = _net_by_month(conn, previous, month, type_)
     rows = []
-    for account in list_accounts(conn, type="expense"):
-        now, before = spend.get((account.id, month), 0), spend.get((account.id, previous), 0)
+    for account in list_accounts(conn, type=type_):
+        now, before = amounts.get((account.id, month), 0), amounts.get((account.id, previous), 0)
         if now or before:
             rows.append(CategorySpend(account.id, account.name, now, before))
     rows.sort(key=lambda r: (-r.amount, r.name.lower()))
+    return rows
+
+
+def monthly_summary(conn: sqlite3.Connection, month: str | date) -> MonthlySummary:
+    """Spend per expense account and income per income account for a month, with the previous month."""
+    month = parse_month(month)
+    previous = shift_month(month, -1)
+    rows = _month_rows(conn, EXPENSE, month, previous)
+    income_rows = _month_rows(conn, INCOME, month, previous)
     return MonthlySummary(
         month=month,
         previous_month=previous,
         rows=tuple(rows),
         total=sum(r.amount for r in rows),
         previous_total=sum(r.previous for r in rows),
+        income_rows=tuple(income_rows),
+        income_total=sum(r.amount for r in income_rows),
+        previous_income_total=sum(r.previous for r in income_rows),
     )
 
 

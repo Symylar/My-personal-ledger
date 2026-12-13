@@ -189,3 +189,52 @@ def test_history_empty_and_bad_input(conn, acc):
         spending_history(conn, "2026-12", months=0)
     with pytest.raises(InvalidMonthError):
         spending_history(conn, "nope")
+
+
+# --- income and net (§10.6) -------------------------------------------------------------
+
+def earn(conn, acc, day, source, amount, into="Checking"):
+    return record_entry(conn, day, f"{source} {amount}",
+                        [Line(acc[into], debit=amount), Line(acc[source], credit=amount)])
+
+
+def test_income_per_account_with_previous_month(conn, acc):
+    earn(conn, acc, "2026-11-01", "Salary", 8000000)
+    earn(conn, acc, "2026-12-01", "Salary", 8500000)
+    earn(conn, acc, "2026-12-20", "Interest", 12000, into="Savings")
+    spend(conn, acc, "2026-12-03", "Groceries", 500000)
+    s = monthly_summary(conn, "2026-12")
+    assert [(r.name, r.amount, r.previous) for r in s.income_rows] == [
+        ("Salary", 8500000, 8000000), ("Interest", 12000, 0)]  # biggest first
+    assert (s.income_total, s.previous_income_total, s.income_change) == (8512000, 8000000, 512000)
+    assert s.total == 500000  # spend is unaffected by income
+    assert s.net == 8012000 and s.previous_net == 8000000
+
+
+def test_net_can_be_negative(conn, acc):
+    earn(conn, acc, "2026-12-01", "Other Income", 100000)
+    spend(conn, acc, "2026-12-03", "Rent", 2500000)
+    assert monthly_summary(conn, "2026-12").net == -2400000
+
+
+def test_income_counts_posted_income_accounts_only(conn, acc):
+    create_draft(conn, "2026-12-05", "Draft pay", [Line(acc["Checking"], debit=9), Line(acc["Salary"], credit=9)])
+    record_entry(conn, "2026-12-01", "Opening", [Line(acc["Checking"], debit=500), Line(acc["Opening Balance"], credit=500)])
+    record_entry(conn, "2026-12-02", "Loan", [Line(acc["Checking"], debit=700), Line(acc["Loans"], credit=700)])
+    s = monthly_summary(conn, "2026-12")
+    assert s.income_rows == () and s.income_total == 0 and s.net == 0
+
+
+def test_income_reversal_counts_in_the_month_it_is_made(conn, acc, monkeypatch):
+    entry = earn(conn, acc, "2026-11-30", "Salary", 8000000)
+    monkeypatch.setattr(ledger.entries, "_today", lambda: date(2026, 12, 13))
+    reverse_entry(conn, entry)
+    assert monthly_summary(conn, "2026-11").income_total == 8000000  # history unchanged
+    december = monthly_summary(conn, "2026-12")
+    assert december.income_total == -8000000 and december.net == -8000000
+
+
+def test_income_amounts_are_ints(conn, acc):
+    earn(conn, acc, "2026-12-01", "Salary", 123)
+    s = monthly_summary(conn, "2026-12")
+    assert all(type(v) is int for v in (s.income_total, s.previous_income_total, s.net, s.income_rows[0].amount))

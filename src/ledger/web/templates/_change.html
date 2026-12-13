@@ -1,4 +1,6 @@
-{#- A change against last month: amount, and % when there is something to compare with. -#}
-{%- if change > 0 -%}<span class="change change-up">▲ {{ change | money }}{% if percent is not none %} ({{ percent }}%){% endif %}</span>
-{%- elif change < 0 -%}<span class="change change-down">▼ {{ (-change) | money }}{% if percent is not none %} ({{ -percent }}%){% endif %}</span>
+{#- A change against last month: amount, and % when there is something to compare with.
+    Up is red for spend; pass good_up=true (income, net) to make up green. -#}
+{%- set g = ' good-up' if good_up else '' -%}
+{%- if change > 0 -%}<span class="change change-up{{ g }}">▲ {{ change | money }}{% if percent is not none %} ({{ percent }}%){% endif %}</span>
+{%- elif change < 0 -%}<span class="change change-down{{ g }}">▼ {{ (-change) | money }}{% if percent is not none %} ({{ -percent }}%){% endif %}</span>
 {%- else -%}<span class="change muted">no change</span>{%- endif -%}
